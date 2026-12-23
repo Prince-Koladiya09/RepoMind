@@ -7,7 +7,9 @@
 
 export interface SymbolNode {
   id: number;
+  stableId: string;
   name: string;
+  qualifiedName: string;
   path: string;
   kind: string;
   start: number;
@@ -35,6 +37,7 @@ export interface Edge {
   to: number;
   type: string;
   line: number;
+  confidence: "exact" | "inferred" | "possible";
 }
 
 export interface ImpactPath {

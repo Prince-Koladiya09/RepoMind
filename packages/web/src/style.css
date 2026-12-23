@@ -244,6 +244,14 @@ pre,
   border: none;
   color: #6b66a0;
 }
+.stable-id,
+.index-diagnostics {
+  overflow-wrap: anywhere;
+}
+.index-diagnostics {
+  padding-inline-start: 24px;
+  line-height: 1.65;
+}
 #code {
   flex: 1;
   min-height: 0;

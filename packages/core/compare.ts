@@ -3,7 +3,13 @@ export function compare(g: Graph, old: Graph) {
   function map(x: Graph) {
     return new Map(
       x.nodes.map((n) => [
-        JSON.stringify([n.path, x.nodes[n.parent ?? -1]?.name, n.name, n.kind]),
+        JSON.stringify([
+          n.stableId,
+          n.path,
+          x.nodes[n.parent ?? -1]?.name,
+          n.name,
+          n.kind,
+        ]),
         n,
       ]),
     );

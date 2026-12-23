@@ -20,7 +20,7 @@ RepoMind indexes source locally, stores a queryable snapshot, and connects chang
 7. **Architecture insights.** Compute Louvain module clusters, PageRank centrality, cycles, entry points and possible dead code. Trace flows from routes and CLI entry points. Generate architecture documentation using source citations and Mermaid diagrams.
 8. **Web interface.** Complete repository import and management, dashboard, file browsing and code navigation, graph, search and chat, change impact, insights, and settings. Provide graph navigation, filtering, controlled expansion, and JSON, SVG and PNG export. Support loading, empty and error states, job cancellation, keyboard access, themes, and responsive layout. Cover import, search, opening source, impact and deletion with Playwright.
 
-The later specification reserves phases 9?11 for MCP and CLI completion, additional language adapters, and hardening and release. Multi-user accounts, cloud hosting, and billing are outside the version scope.
+The later specification reserves phases 9–11 for MCP and CLI completion, additional language adapters, and hardening and release. Multi-user accounts, cloud hosting, and billing are outside the version scope.
 
 ## Risks
 
@@ -32,4 +32,8 @@ The later specification reserves phases 9?11 for MCP and CLI completion, additio
 
 ## Phase gates
 
-Complete one phase at a time. Reproduce fixes with failing tests before changing behavior. Run typecheck, lint, tests and build, address failures, update progress, and commit each finished phase. Report the exact commands and results, unverified items, Windows tryout steps, and the next phase.
+Complete one phase at a time. Reproduce fixes with failing tests before changing behavior. Run typecheck, lint, tests and build, address failures, and update `docs/PROGRESS.md` with the results and any outstanding verification.
+
+Make one detailed Conventional Commit per phase with the subject `feat(phase-N): summary`, replacing `N` with the phase number. In the body, record the behavior delivered, the validation commands and their results, and remaining limits or unverified items.
+
+After the checks pass, push that phase commit individually to the GitHub branch with a regular push. Verify that the remote branch ref points to the pushed commit and record the commit SHA in the phase report. Never force-push. Report the exact commands and results, unverified items, Windows tryout steps, and the next phase, then stop.

@@ -45,7 +45,11 @@ export async function index(
   if (!root && !data) throw Error("Provide a folder or ZIP archive");
   const files = root ? await folder(root) : await archive(Buffer.from(data!));
   const revision = hash(
-    JSON.stringify([...files].map(([p, s]) => [p, hash(s)]).sort()),
+    JSON.stringify([
+      "v2",
+      [...files, ...files.configs].map(([p, s]) => [p, hash(s)]).sort(),
+      files.warnings,
+    ]),
   );
   const model = settings.embed,
     modelDigest = await digest(model);
@@ -55,6 +59,8 @@ export async function index(
     return previous.id;
   progress("Resolving " + files.size + " files");
   const g = analyze(files, adapter);
+  const accepted = new Set(g.nodes.map((n) => n.path));
+  for (const p of files.keys()) if (!accepted.has(p)) files.delete(p);
   const chunks = chunksFor(g, files);
   if (!chunks.length) throw Error("Empty project");
   const cache = new Map<string, number[]>();

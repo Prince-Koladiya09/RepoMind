@@ -1,6 +1,6 @@
 ﻿import { once } from "node:events";
 import { spawn } from "node:child_process";
-import { mkdtemp, rm } from "node:fs/promises";
+import { copyFile, cp, mkdtemp, rm } from "node:fs/promises";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
@@ -11,8 +11,15 @@ test("indexes a folder, finds source and callers, and deletes the snapshot", asy
   request,
 }) => {
   const root = resolve(import.meta.dirname, "../../..");
-  const fixture = resolve(root, "test/fixtures/seatworks");
   const data = await mkdtemp(resolve(tmpdir(), "repomind-browser-"));
+  const fixture = resolve(data, "seatworks");
+  await cp(resolve(root, "test/fixtures/seatworks"), fixture, {
+    recursive: true,
+  });
+  await copyFile(
+    resolve(root, "test/fixtures/browser/broken.ts"),
+    resolve(fixture, "broken.ts"),
+  );
   const socket = createServer();
   socket.listen(0, "127.0.0.1");
   await once(socket, "listening");
@@ -89,8 +96,23 @@ test("indexes a folder, finds source and callers, and deletes the snapshot", asy
     await expect(page.getByText(/reachable symbols/)).toBeVisible();
     await expect(page.locator(".chain").first()).toBeVisible();
     await expect(page.locator(".map canvas").first()).toBeVisible();
+    await expect(page.getByText("Stable ID", { exact: true })).toBeVisible();
+    const evidence = page.getByRole("button", { name: /calls.*exact.*L4/ });
+    await evidence
+      .and(page.getByTitle("Open evidence in checkout.ts:4"))
+      .click();
+    await expect(page.locator("#filename")).toContainText(/checkout\.ts.*4–4/);
+    await expect(page.locator(".cm-content .hl")).toHaveText(
+      "return { seat: ticket.seat, amount: totalCost(ticket) };",
+    );
 
     await page.getByRole("button", { name: "Index", exact: true }).click();
+    await expect(
+      page.getByRole("heading", { name: "Index diagnostics" }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("listitem").filter({ hasText: "broken.ts" }),
+    ).toContainText(/skip|parse|syntax/i);
     page.once("dialog", (dialog) => dialog.accept());
     await page.getByRole("button", { name: "Delete snapshot" }).click();
     await expect(

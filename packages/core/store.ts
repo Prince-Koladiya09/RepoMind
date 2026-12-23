@@ -33,7 +33,7 @@ export function transaction<T>(fn: () => T) {
 }
 transaction(() => {
   const version = Number(db.prepare("PRAGMA user_version").get()?.user_version);
-  if (version > 1)
+  if (version > 2)
     throw Error(
       "Database created by a newer RepoMind. Update RepoMind or choose a different DATA_DIR.",
     );
@@ -51,6 +51,10 @@ transaction(() => {
  CREATE TABLE embeddings(hash TEXT,modelDigest TEXT,vector TEXT,PRIMARY KEY(hash,modelDigest));
  CREATE TABLE jobs(id INTEGER PRIMARY KEY AUTOINCREMENT,state TEXT,name TEXT,root TEXT,repo TEXT,data BLOB,status TEXT,result INTEGER,error TEXT);
  PRAGMA user_version=1;`);
+  if (version < 2)
+    db.exec(
+      `ALTER TABLE symbols ADD COLUMN stableId TEXT; ALTER TABLE symbols ADD COLUMN qualifiedName TEXT; PRAGMA user_version=2;`,
+    );
 });
 export const legacy = db
   .prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='scans'")
@@ -104,7 +108,7 @@ export function save(
     const file = db.prepare("INSERT INTO files VALUES(?,?,?,?,?)");
     for (const [path, text] of g.files)
       file.run(id, path, hash(text), extname(path).slice(1), text);
-    const sym = db.prepare("INSERT INTO symbols VALUES(?,?,?,?,?,?,?,?,?)");
+    const sym = db.prepare("INSERT INTO symbols VALUES(?,?,?,?,?,?,?,?,?,?,?)");
     for (const n of g.nodes)
       sym.run(
         id,
@@ -116,6 +120,8 @@ export function save(
         n.end,
         n.parent ?? null,
         n.digest,
+        n.stableId,
+        n.qualifiedName,
       );
     const edge = db.prepare("INSERT INTO edges VALUES(?,?,?,?,?,?)");
     for (const e of g.edges)
@@ -151,7 +157,7 @@ export function load(id: number): Snapshot {
       ),
     ),
     nodes: rows(
-      "SELECT id,path,name,kind,start,end,parent,digest FROM symbols WHERE snapshot=? ORDER BY id",
+      "SELECT id,path,name,kind,start,end,parent,digest,stableId,qualifiedName FROM symbols WHERE snapshot=? ORDER BY id",
     ).map((n) => ({
       ...n,
       parent: n.parent ?? undefined,

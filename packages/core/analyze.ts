@@ -2,55 +2,46 @@ import type { Files, SymbolNode, Edge, LanguageAdapter } from "./types.ts";
 import ts from "typescript";
 import { createHash } from "node:crypto";
 export const hash = (s: string) => createHash("sha256").update(s).digest("hex");
-function parse(files: Files) {
-  if (!files.size)
-    throw Error("No supported JavaScript or TypeScript source found");
-  const options = {
-    allowJs: true,
-    checkJs: true,
-    noLib: true,
-    noEmit: true,
-    types: [],
-    target: ts.ScriptTarget.ESNext,
-    module: ts.ModuleKind.ESNext,
-    moduleResolution: ts.ModuleResolutionKind.Bundler,
-    jsx: ts.JsxEmit.Preserve,
-  };
-  // A virtual compiler host keeps resolution inside this snapshot.
-  const sources = new Map(
-    [...files].map(([p, s]) => [
-      "/" + p,
-      ts.createSourceFile("/" + p, s, options.target, true),
-    ]),
-  );
-  const host: ts.CompilerHost = {
-    getSourceFile: (p) => sources.get(p),
-    fileExists: (p) => sources.has(p),
-    readFile: (p) => sources.get(p)?.text,
-    getDefaultLibFileName: () => "",
-    getCurrentDirectory: () => "/",
-    getCanonicalFileName: (p) => p,
-    getNewLine: () => "\n",
-    useCaseSensitiveFileNames: () => true,
-    writeFile() {},
-  };
-  const program = ts.createProgram([...sources.keys()], options, host);
-  const checker = program.getTypeChecker();
-  return { sources, checker, options, host, program };
-}
+import { parse } from "./project.ts";
+import { route, request } from "./routes.ts";
 type Parsed = ReturnType<typeof parse>;
 const line = (n: ts.Node) =>
   n.getSourceFile().getLineAndCharacterOfPosition(n.getStart()).line + 1;
-function extractSymbols({ sources, program }: Parsed) {
+function extractSymbols({ sources, warnings }: Parsed) {
   const nodes: SymbolNode[] = [],
     edges: Edge[] = [],
     refs = new Map<ts.Node | undefined, SymbolNode>(),
     roots = new Map<string, SymbolNode>(),
-    warnings: string[] = [];
+    routes = new Map<SymbolNode, ts.Node | undefined>(),
+    duplicates = new Map<string, number>();
   function add(n: ts.Node, name: string, kind: string, parent?: SymbolNode) {
     const file = n.getSourceFile(),
       path = file.fileName.slice(1);
-    const item = {
+    const segments = [name];
+    for (let x = n.parent; x && x !== file && !refs.has(x); x = x.parent)
+      if (ts.isVariableDeclaration(x) || ts.isPropertyAssignment(x))
+        segments.unshift(x.name.getText());
+    if (parent && parent.kind !== "file")
+      segments.unshift(parent.qualifiedName);
+    const qualifiedName = segments.join(".");
+    const fn =
+      ts.isVariableDeclaration(n) ||
+      ts.isPropertyDeclaration(n) ||
+      ts.isPropertyAssignment(n)
+        ? n.initializer
+        : n;
+    const signature =
+      fn && ts.isFunctionLike(fn)
+        ? fn.parameters.map((p) => p.getText()).join(",") +
+          ":" +
+          (fn.type?.getText() ?? "")
+        : "";
+    const key = JSON.stringify([path, qualifiedName, kind, signature]);
+    const count = duplicates.get(key) ?? 0;
+    duplicates.set(key, count + 1);
+    const item: SymbolNode = {
+      stableId: hash(key + count),
+      qualifiedName,
       id: nodes.length,
       path,
       name,
@@ -62,7 +53,7 @@ function extractSymbols({ sources, program }: Parsed) {
     };
     if (nodes.length > 80000) throw Error("Symbol limit reached");
     nodes.push(item);
-    refs.set(n, item);
+    if (kind !== "route") refs.set(n, item);
     if (parent)
       edges.push({
         from: parent.id,
@@ -77,14 +68,24 @@ function extractSymbols({ sources, program }: Parsed) {
     const root = add(file, path.split("/").pop()!, "file");
     root.start = 1;
     roots.set(path, root);
-    for (const d of program.getSyntacticDiagnostics(file))
-      warnings.push(
-        path.slice(1) +
-          " " +
-          ts.flattenDiagnosticMessageText(d.messageText, " "),
-      );
     function visit(n: ts.Node, parent: SymbolNode) {
       let next = parent;
+      const match = route(n, path);
+      if (match) {
+        const r = add(n, match.name, "route", parent);
+        const h = match.handler;
+        if (
+          h &&
+          (ts.isFunctionExpression(h) ||
+            ts.isArrowFunction(h) ||
+            ts.isMethodDeclaration(h))
+        ) {
+          refs.set(h, r);
+          routes.set(r, undefined);
+        } else routes.set(r, h);
+      }
+      if (refs.get(n)?.kind === "route") next = refs.get(n)!;
+
       const kind = ts.isFunctionDeclaration(n)
         ? "function"
         : ts.isClassDeclaration(n)
@@ -100,13 +101,18 @@ function extractSymbols({ sources, program }: Parsed) {
                   : ts.isEnumDeclaration(n)
                     ? "enum"
                     : (ts.isVariableDeclaration(n) ||
-                          ts.isPropertyDeclaration(n)) &&
+                          ts.isPropertyDeclaration(n) ||
+                          ts.isPropertyAssignment(n)) &&
                         n.initializer &&
                         (ts.isArrowFunction(n.initializer) ||
                           ts.isFunctionExpression(n.initializer))
                       ? "function"
                       : null;
-      if (kind) {
+      if (
+        kind &&
+        next.kind !== "route" &&
+        !(ts.isPropertyAssignment(n) && refs.has(n.initializer))
+      ) {
         next = add(
           n,
           (n as ts.NamedDeclaration).name?.getText() ||
@@ -116,7 +122,9 @@ function extractSymbols({ sources, program }: Parsed) {
         );
         if (
           "initializer" in n &&
-          (ts.isVariableDeclaration(n) || ts.isPropertyDeclaration(n)) &&
+          (ts.isVariableDeclaration(n) ||
+            ts.isPropertyDeclaration(n) ||
+            ts.isPropertyAssignment(n)) &&
           n.initializer
         )
           refs.set(n.initializer, next);
@@ -125,61 +133,148 @@ function extractSymbols({ sources, program }: Parsed) {
     }
     visit(file, root);
   }
-  return { nodes, edges, refs, roots, warnings };
+  return { nodes, edges, refs, roots, warnings, routes };
 }
 function resolveReferences(
-  { sources, checker, host, options }: Parsed,
-  { nodes, edges, refs, roots, warnings }: ReturnType<typeof extractSymbols>,
+  { sources, checker, resolve }: Parsed,
+  {
+    nodes,
+    edges,
+    refs,
+    roots,
+    warnings,
+    routes,
+  }: ReturnType<typeof extractSymbols>,
 ) {
-  let unresolved = 0,
-    calls = 0;
-  for (const [path, file] of sources) {
-    const root = roots.get(path)!;
-    function visit(n: ts.Node, owner: SymbolNode) {
-      owner = refs.get(n) || owner;
-      function link(target: SymbolNode | undefined, type: string) {
-        if (target)
-          edges.push({
-            confidence: "exact",
-            from: owner.id,
-            to: target.id,
-            type,
-            line: line(n),
-          });
+  let calls = 0,
+    unresolved = 0;
+  function symbol(n: ts.Node) {
+    const s = checker.getSymbolAtLocation(n);
+    return s && s.flags & ts.SymbolFlags.Alias
+      ? checker.getAliasedSymbol(s)
+      : s;
+  }
+  function target(n: ts.Node) {
+    return (
+      refs.get(n) ??
+      symbol(n)
+        ?.declarations?.map((d) => refs.get(d))
+        .find(Boolean)
+    );
+  }
+  function connect(
+    from: SymbolNode,
+    to: SymbolNode | undefined,
+    n: ts.Node,
+    type: string,
+    confidence: Edge["confidence"] = "exact",
+  ) {
+    if (to)
+      edges.push({ from: from.id, to: to.id, line: line(n), type, confidence });
+  }
+  const implementations = new Map<ts.Symbol, ts.Type[]>();
+  for (const [decl, item] of refs) {
+    if (!decl || !ts.isClassDeclaration(decl)) continue;
+    const cls = checker.getTypeAtLocation(decl);
+    for (const clause of decl.heritageClauses ?? [])
+      for (const base of clause.types) {
+        const impl = clause.token === ts.SyntaxKind.ImplementsKeyword;
+        connect(
+          item,
+          target(base.expression),
+          base,
+          impl ? "implements" : "extends",
+        );
+        const type = checker.getTypeAtLocation(base);
+        if (impl && type.symbol)
+          implementations.set(type.symbol, [
+            ...(implementations.get(type.symbol) ?? []),
+            cls,
+          ]);
+        if (!impl)
+          for (const member of decl.members)
+            if (member.name && refs.has(member)) {
+              const inherited = type.getProperty(member.name.getText());
+              connect(
+                refs.get(member)!,
+                refs.get(inherited?.valueDeclaration),
+                member,
+                "overrides",
+              );
+            }
       }
+  }
+  for (const [r, h] of routes)
+    if (h) connect(r, target(h), h, "calls", "inferred");
+  for (const [path, file] of sources) {
+    function visit(n: ts.Node, owner: SymbolNode) {
+      owner = refs.get(n) ?? owner;
       if (
         (ts.isImportDeclaration(n) || ts.isExportDeclaration(n)) &&
         n.moduleSpecifier &&
         ts.isStringLiteral(n.moduleSpecifier)
       ) {
-        const p = ts.resolveModuleName(
-          n.moduleSpecifier.text,
-          path,
-          options,
-          host,
-        ).resolvedModule?.resolvedFileName;
-        link(roots.get(p ?? ""), "imports");
+        connect(
+          owner,
+          roots.get(
+            resolve(n.moduleSpecifier.text, path)?.resolvedFileName ?? "",
+          ),
+          n,
+          ts.isExportDeclaration(n) ? "re-exports" : "imports",
+        );
       }
+      if (ts.isJsxOpeningElement(n) || ts.isJsxSelfClosingElement(n))
+        connect(owner, target(n.tagName), n, "renders");
+      if (ts.isTypeReferenceNode(n))
+        connect(owner, target(n.typeName), n, "uses-type");
       if (ts.isCallExpression(n) || ts.isNewExpression(n)) {
         calls++;
-        const target = refs.get(checker.getResolvedSignature(n)?.declaration);
-        if (target)
-          link(target, ts.isNewExpression(n) ? "constructs" : "calls");
-        else unresolved++;
-      }
-      if (ts.isTypeReferenceNode(n)) {
-        let sym = checker.getSymbolAtLocation(n.typeName);
-        if (sym && sym.flags & ts.SymbolFlags.Alias)
-          sym = checker.getAliasedSymbol(sym);
-        link(refs.get(sym?.declarations?.[0]), "uses type");
+        const before = edges.length;
+        const expr = n.expression;
+        const resolved = checker.getResolvedSignature(n)?.declaration;
+        if (ts.isNewExpression(n))
+          connect(
+            owner,
+            target(expr) ?? (resolved && refs.get(resolved.parent)),
+            n,
+            "constructs",
+          );
+        else {
+          connect(owner, refs.get(resolved) ?? target(expr), n, "calls");
+          if (ts.isPropertyAccessExpression(expr)) {
+            const receiver = checker.getTypeAtLocation(expr.expression);
+            for (const impl of implementations.get(receiver.symbol) ?? [])
+              connect(
+                owner,
+                refs.get(impl.getProperty(expr.name.text)?.valueDeclaration),
+                n,
+                "calls",
+                "possible",
+              );
+          }
+          const req = request(n);
+          if (req)
+            for (const [r] of routes)
+              if (
+                r.name === req.method + " " + req.path ||
+                r.name === "ALL " + req.path
+              )
+                connect(owner, r, n, "calls", "inferred");
+        }
+        if (before === edges.length) unresolved++;
+        for (const arg of n.arguments ?? [])
+          if (ts.isIdentifier(arg) || ts.isPropertyAccessExpression(arg)) {
+            const cb = target(arg);
+            if (cb && ["method", "function"].includes(cb.kind))
+              connect(owner, cb, arg, "references");
+          }
       }
       ts.forEachChild(n, (x) => visit(x, owner));
     }
-    visit(file, root);
+    visit(file, roots.get(path)!);
   }
   return { nodes, edges, warnings, calls, unresolved };
 }
-
 export const adapter: LanguageAdapter<
   Parsed,
   ReturnType<typeof extractSymbols>

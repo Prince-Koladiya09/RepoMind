@@ -1,7 +1,13 @@
-export type Files = Map<string, string>;
+export type Files = Map<string, string> & {
+  warnings?: string[];
+  configs?: Map<string, string>;
+  reuse?: Map<string, import("typescript").SourceFile>;
+};
 export interface SymbolNode {
   id: number;
   name: string;
+  stableId: string;
+  qualifiedName: string;
   path: string;
   kind: string;
   start: number;

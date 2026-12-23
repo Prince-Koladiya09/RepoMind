@@ -48,12 +48,31 @@ Phase 2 addresses analysis accuracy, import normalization and skip handling, wit
 
 ## Phase 2 · Accurate analysis
 
-- [ ] Load project configurations, aliases and workspace packages.
-- [ ] Add graph edge types, stable symbol IDs, object and property functions, and possible implementation links.
-- [ ] Model server routes and static fetch links. Show evidence lines and confidence in the UI.
-- [ ] Normalize archive roots, apply nested ignore rules, and surface skip reasons.
-- [ ] Pass regression tests for reported defects and document 30 manually checked edges across three repositories.
-- [ ] Pass phase checks and commit.
+- [x] Load project configurations, aliases and workspace packages.
+- [x] Add graph edge types, stable symbol IDs, object and property functions, and possible implementation links.
+- [x] Model server routes and static fetch links. Show evidence lines and confidence in the UI.
+- [x] Normalize archive roots, apply nested ignore rules, and surface skip reasons.
+- [x] Pass analysis defect regression tests and document 30 manually checked edges across three repositories.
+- [x] Pass phase checks.
+- [ ] Record the phase commit and verify its GitHub branch ref. A GitHub remote was unavailable at the time of this report.
+
+### Verification on Windows
+
+| Command | Result |
+| --- | --- |
+| `npm test` | Passed all 24 tests. The regression run before implementation reported 17 failures. |
+| `npm run typecheck` | Passed. |
+| `npm run lint` | Passed. |
+| `npm run build` | Passed. |
+| `node .repomind/review.mjs` | Indexed pinned public archives for p-limit, Express and Zod. Manual review found 30 plausible static targets, with evidence precision, middleware attribution and abstract dispatch limitations. |
+
+The manually reviewed edges, pinned revisions, and observed limitations are in [the Phase 2 edge review](EDGE-REVIEW.md).
+
+### Try it on Windows
+
+From the repository root in PowerShell, run `npm ci`, `npm run build`, and `npm start`. Open http://127.0.0.1:4317 and import a JavaScript or TypeScript folder or ZIP. Select a symbol and use **Dependencies** or **Affected callers** to inspect edge types, confidence and source lines. Check **Index** for skipped files and export the graph to inspect stable symbol IDs.
+
+Phase 3 covers incremental indexing and Git integration.
 
 ## Phase 3 · Incremental indexing and Git
 

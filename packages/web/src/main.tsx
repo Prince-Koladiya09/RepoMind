@@ -463,9 +463,12 @@ function Workspace({
               {edge && (
                 <button
                   className="edge"
-                  onClick={() => void openSource(nodeId, edge.line, edge.line)}
+                  title={`Open evidence in ${nodes[edge.from].path}:${edge.line}`}
+                  onClick={() =>
+                    void openSource(edge.from, edge.line, edge.line)
+                  }
                 >
-                  {edge.type} L{edge.line} →
+                  {edge.type} · {edge.confidence} · L{edge.line} →
                 </button>
               )}
             </Fragment>
@@ -576,9 +579,18 @@ function Workspace({
         )}
         {tab === "impact" && (
           <section>
-            <h2>{symbol ? `${symbol.name} · #${focus}` : "Dependencies"}</h2>
+            <h2>
+              {symbol
+                ? `${symbol.qualifiedName || symbol.name} · #${focus}`
+                : "Dependencies"}
+            </h2>
             {symbol && (
               <>
+                {symbol.stableId && (
+                  <p className="stable-id">
+                    <span>Stable ID</span> <code>{symbol.stableId}</code>
+                  </p>
+                )}
                 <div className="row">
                   <select
                     aria-label="Direction"
@@ -741,7 +753,16 @@ function Workspace({
               <button onClick={() => void download()}>Export graph JSON</button>
               <button onClick={onDelete}>Delete snapshot</button>
             </div>
-            <pre>{graph.warnings.join("\n") || "No syntax diagnostics"}</pre>
+            <h3>Index diagnostics</h3>
+            {graph.warnings.length > 0 ? (
+              <ul className="index-diagnostics">
+                {graph.warnings.map((warning, index) => (
+                  <li key={index}>{warning}</li>
+                ))}
+              </ul>
+            ) : (
+              <p>No skipped files or index warnings.</p>
+            )}
           </section>
         )}
       </article>
