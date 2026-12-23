@@ -32,7 +32,11 @@ Interface dispatch can add `possible` edges to matching implementations in the i
 
 ## Retrieval
 
-Core indexes overlapping windows of up to 48 lines within each symbol and file, capped at 4,000 characters per window. Terms are split at camel case and punctuation. FTS5 supplies BM25 keyword ranking. Optional Ollama embeddings are scored with a linear dot product scan, assuming unit vectors. Reciprocal rank fusion uses a constant of 60 and up to 80 items from each ranking. Identifier matches receive a boost and file chunks a small penalty. Six unique seed symbols are expanded one hop to at most 12 evidence items. Each model excerpt is capped at 1,600 characters. The graph expansion records directional evidence, while the source card opens the retrieved symbol. Numeric model references are checked for range. Unsupported explanations remain possible.
+Core assigns each source line to its innermost indexed symbol or the file. It groups adjacent lines with the same owner into spans of up to 48 lines and splits span text into segments of up to 3,500 characters. Names and paths accompany each chunk. FTS5 supplies BM25 keyword ranking. Hybrid search fuses BM25, exact identifier matches and optional vector scores with reciprocal rank fusion.
+
+Ollama embedding requests batch up to 16 chunks and use the `search_document:` and `search_query:` prefixes for nomic-embed-text. The persistent cache uses the chunk content hash and model digest, allowing indexing to reuse completed embeddings after interruption. Graph search expands one hop from the three highest-ranked seed symbols and prioritizes edges by type and confidence within an estimated token budget. Evidence records the call site where available.
+
+The [search evaluation](EVALUATION.md) reports results and misses for BM25, vector, hybrid and hybrid plus graph across 50 questions. Its offline vector baseline uses cosine similarity over sparse token frequencies. Live Ollama retrieval remains unverified.
 
 ## Local API
 

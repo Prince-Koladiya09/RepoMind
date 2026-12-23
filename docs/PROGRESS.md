@@ -103,10 +103,28 @@ Phase 4 covers search ranking and evaluation.
 
 ## Phase 4 · Search and evaluation
 
-- [ ] Implement ranked fusion, AST-aware chunks and bounded graph expansion.
-- [ ] Add nomic prefixes, batched resumable embeddings and a cache keyed by hash and model digest.
-- [ ] Measure optional reranking and commit evaluation results from at least 50 questions, including failures.
-- [ ] Pass phase checks and commit.
+- [x] Implement ranked fusion, AST-aware chunks and bounded graph expansion.
+- [x] Add nomic prefixes, batched resumable embeddings and a cache keyed by hash and model digest.
+- [x] Evaluate four retrieval modes on 50 questions and report misses.
+- [x] Pass phase checks.
+- [ ] Measure an optional local reranker.
+- [ ] Record the phase commit and verify its GitHub branch ref. GitHub was inaccessible during verification.
+
+### Verification on Windows
+
+| Command | Result |
+| --- | --- |
+| `npm run eval` | Passed. The [evaluation report](EVALUATION.md) includes Recall@5, Recall@10, MRR@10, latency and misses across three pinned repositories. |
+| `npm test` | Passed all 28 tests. |
+| `npm run typecheck` | Passed. |
+| `npm run lint` | Passed. |
+| `npm run build` | Passed. |
+
+The vector benchmark used sparse token frequencies and cosine similarity. Live Ollama retrieval remains unverified.
+
+### Try it on Windows
+
+Run `npm ci`, `npm run build`, and `npm start` from the repository root. Import a local repository at http://127.0.0.1:4317 and search for a symbol or ask a question about the code. The next phase covers the AI assistant.
 
 ## Phase 5 · AI assistant
 

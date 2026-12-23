@@ -5,7 +5,7 @@ let cache = new Incremental(),
 import { folder, archive } from "./input.ts";
 import { analyze, hash, adapter } from "./analyze.ts";
 import { chunksFor, embed } from "./engine.ts";
-import { list, save, load } from "./store.ts";
+import { db, list, save, load } from "./store.ts";
 import { settings } from "./config.ts";
 import type { Input, Progress } from "./types.ts";
 async function digest(model: string) {
@@ -21,7 +21,9 @@ async function digest(model: string) {
   );
   if (!tag?.digest)
     throw Error("Install the configured Ollama embedding model: " + model);
-  return tag.digest;
+  return (
+    tag.digest + ":" + (/nomic-embed-text/i.test(model) ? "prefixed" : "plain")
+  );
 }
 export async function index(
   { root, data, name, repo, full }: Input,
@@ -58,7 +60,7 @@ export async function index(
   const git = root ? metadata(root) : undefined;
   const revision = hash(
     JSON.stringify([
-      "v3",
+      "v4",
       root,
       git,
       [...files, ...files.configs].map(([p, s]) => [p, hash(s)]).sort(),
@@ -88,10 +90,19 @@ export async function index(
   const chunks = chunksFor(g, files);
   if (!chunks.length) throw Error("Empty project");
   const vectorsByText = new Map<string, number[]>();
-  if (model && old?.modelDigest === modelDigest)
-    old.chunks.forEach((c, i) => vectorsByText.set(c.text, old.vectors[i]));
+  const read = db.prepare(
+    "SELECT vector FROM embeddings WHERE hash=? AND modelDigest=?",
+  );
+  const write = db.prepare("INSERT OR IGNORE INTO embeddings VALUES(?,?,?)");
+  if (model)
+    for (const c of chunks) {
+      const hit = read.get(hash(c.text), modelDigest);
+      if (hit) vectorsByText.set(c.text, JSON.parse(String(hit.vector)));
+    }
   const vectors = model
-    ? await embed(chunks, model, vectorsByText, progress)
+    ? await embed(chunks, model, vectorsByText, progress, (s, v) =>
+        write.run(hash(s), modelDigest, JSON.stringify(v)),
+      )
     : [];
   progress("Saving snapshot");
   return save(

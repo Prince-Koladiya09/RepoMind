@@ -1,0 +1,302 @@
+[
+  {
+    "repo": "p-limit",
+    "path": "index.js",
+    "name": "pLimit",
+    "q": "Where is a new concurrency-limited scheduler created?"
+  },
+  {
+    "repo": "p-limit",
+    "path": "index.js",
+    "name": "resumeNext",
+    "q": "Which helper starts a waiting job only if a concurrency slot is free?"
+  },
+  {
+    "repo": "p-limit",
+    "path": "index.js",
+    "name": "next",
+    "q": "Where does a completed job release its slot and let more queued work run?"
+  },
+  {
+    "repo": "p-limit",
+    "path": "index.js",
+    "name": "enqueue",
+    "q": "How does queueing preserve the asynchronous context of a submitted task?"
+  },
+  {
+    "repo": "p-limit",
+    "path": "index.js",
+    "name": "generator",
+    "q": "Which part of the limiter returns a new promise for work submitted by its caller?"
+  },
+  {
+    "repo": "p-limit",
+    "path": "index.js",
+    "name": "limitFunction",
+    "q": "How do I wrap one async function so all calls to it share the same concurrency cap?"
+  },
+  {
+    "repo": "p-limit",
+    "path": "index.js",
+    "name": "validateConcurrency",
+    "q": "Where are invalid values for the concurrency cap rejected?"
+  },
+  {
+    "repo": "p-limit",
+    "path": "benchmark.js",
+    "name": "simulateApiCall",
+    "q": "Which benchmark task simulates waiting for an API response?"
+  },
+  {
+    "repo": "p-limit",
+    "path": "benchmark.js",
+    "name": "simulateDatabaseQuery",
+    "q": "Where does the benchmark model a database query?"
+  },
+  {
+    "repo": "p-limit",
+    "path": "benchmark.js",
+    "name": "cpuIntensiveTask",
+    "q": "Which workload exercises CPU-bound work in the concurrency benchmark?"
+  },
+  {
+    "repo": "p-limit",
+    "path": "benchmark.js",
+    "name": "mixedTask",
+    "q": "Where is the benchmark task that combines CPU work and I/O?"
+  },
+  {
+    "repo": "p-limit",
+    "path": "benchmark.js",
+    "name": "taskWithDelay",
+    "q": "Which benchmark task waits for a caller-specified duration and then triples the input value?"
+  },
+  {
+    "repo": "p-limit",
+    "path": "benchmark.js",
+    "name": "adaptiveTask",
+    "q": "Where does the adaptive workload report a synthetic processing time with each task ID?"
+  },
+  {
+    "repo": "p-limit",
+    "path": "scripts/benchmarker.js",
+    "name": "temporaryDirectory",
+    "q": "Which benchmark helper creates a disposable directory under the system temp folder?"
+  },
+  {
+    "repo": "p-limit",
+    "path": "scripts/benchmarker.js",
+    "name": "#runScenario",
+    "q": "Where does the benchmark runner execute a single scenario?"
+  },
+  {
+    "repo": "p-limit",
+    "path": "scripts/benchmarker.js",
+    "name": "randomSleep",
+    "q": "Which helper introduces a delay chosen between a lower and an upper bound?"
+  },
+  {
+    "repo": "express",
+    "path": "lib/express.js",
+    "name": "createApplication",
+    "q": "Where does Express assemble the callable application object with request and response prototypes?"
+  },
+  {
+    "repo": "express",
+    "path": "lib/application.js",
+    "name": "tryRender",
+    "q": "Which internal helper calls the view renderer and passes a synchronous failure to the callback?"
+  },
+  {
+    "repo": "express",
+    "path": "lib/request.js",
+    "name": "defineGetter",
+    "q": "What helper attaches a getter to the Express request object?"
+  },
+  {
+    "repo": "express",
+    "path": "lib/response.js",
+    "name": "sendfile",
+    "q": "Which internal helper wires file stream events to the HTTP response?"
+  },
+  {
+    "repo": "express",
+    "path": "lib/response.js",
+    "name": "stringify",
+    "q": "Which response helper handles JSON serialization and optional escaping of characters?"
+  },
+  {
+    "repo": "express",
+    "path": "lib/utils.js",
+    "name": "acceptParams",
+    "q": "How are a quality weight and other semicolon-separated parameters extracted from an Accept header item?"
+  },
+  {
+    "repo": "express",
+    "path": "lib/utils.js",
+    "name": "createETagGenerator",
+    "q": "Where does Express build the response ETag generator from its options?"
+  },
+  {
+    "repo": "express",
+    "path": "lib/utils.js",
+    "name": "parseExtendedQueryString",
+    "q": "Which helper invokes the extended query parser for an incoming query string?"
+  },
+  {
+    "repo": "express",
+    "path": "lib/view.js",
+    "name": "View",
+    "q": "Where does Express initialize a view, infer its extension and locate the template?"
+  },
+  {
+    "repo": "express",
+    "path": "lib/view.js",
+    "name": "tryStat",
+    "q": "Which view lookup helper handles a failed filesystem stat?"
+  },
+  {
+    "repo": "express",
+    "path": "examples/auth/index.js",
+    "name": "authenticate",
+    "q": "Where does the authentication example validate the login form credentials?"
+  },
+  {
+    "repo": "express",
+    "path": "examples/auth/index.js",
+    "name": "restrict",
+    "q": "Which middleware checks for a logged-in session before serving the restricted page in the authentication example?"
+  },
+  {
+    "repo": "express",
+    "path": "examples/content-negotiation/index.js",
+    "name": "format",
+    "q": "Which helper loads the format handlers from a module and returns a request handler that uses them?"
+  },
+  {
+    "repo": "express",
+    "path": "examples/resource/index.js",
+    "name": "range",
+    "q": "Where does the resource example return a selected range of users as JSON or HTML?"
+  },
+  {
+    "repo": "express",
+    "path": "examples/route-middleware/index.js",
+    "name": "andRestrictTo",
+    "q": "Which middleware factory checks whether the authenticated user has the required role?"
+  },
+  {
+    "repo": "express",
+    "path": "examples/search/index.js",
+    "name": "initializeRedis",
+    "q": "Where is Redis connected and populated for the search example?"
+  },
+  {
+    "repo": "zod",
+    "path": "packages/zod/src/v4/core/api.ts",
+    "name": "_coercedNumber",
+    "q": "Where is a number schema constructed with input coercion enabled?"
+  },
+  {
+    "repo": "zod",
+    "path": "packages/zod/src/v4/core/api.ts",
+    "name": "_discriminatedUnion",
+    "q": "Which schema factory uses a discriminator to choose between union options?"
+  },
+  {
+    "repo": "zod",
+    "path": "packages/zod/src/v4/core/api.ts",
+    "name": "_isoDuration",
+    "q": "What core factory creates a schema for ISO 8601 duration strings?"
+  },
+  {
+    "repo": "zod",
+    "path": "packages/zod/src/v4/core/api.ts",
+    "name": "_stringbool",
+    "q": "Which factory lets a schema interpret strings representing truthy and falsy values?"
+  },
+  {
+    "repo": "zod",
+    "path": "packages/zod/src/v4/core/api.ts",
+    "name": "_templateLiteral",
+    "q": "Where is a schema built from the parts of a template literal?"
+  },
+  {
+    "repo": "zod",
+    "path": "packages/zod/src/v4/core/checks.ts",
+    "name": "handleCheckPropertyResult",
+    "q": "Which check helper adds issues from validating a single property back into the parent result?"
+  },
+  {
+    "repo": "zod",
+    "path": "packages/zod/src/v4/core/compile.ts",
+    "name": "compileValidator",
+    "q": "Where does validator compilation fall back to the supplied parser if compilation throws?"
+  },
+  {
+    "repo": "zod",
+    "path": "packages/zod/src/v4/core/compile.ts",
+    "name": "generateUnionCheck",
+    "q": "Which compiler helper generates code for testing the alternatives of a union?"
+  },
+  {
+    "repo": "zod",
+    "path": "packages/zod/src/v4/core/compile.ts",
+    "name": "generateMimeTypeCheck",
+    "q": "Where does the compiler emit validation for an allowed file MIME type?"
+  },
+  {
+    "repo": "zod",
+    "path": "packages/zod/src/v4/core/errors.ts",
+    "name": "_getMessage",
+    "q": "Which accessor lazily serializes a Zod error's issues and caches the resulting message?"
+  },
+  {
+    "repo": "zod",
+    "path": "packages/zod/src/v4/core/errors.ts",
+    "name": "flattenError",
+    "q": "How does Zod group validation errors into form errors and a flat map of first-level fields?"
+  },
+  {
+    "repo": "zod",
+    "path": "packages/zod/src/v4/core/errors.ts",
+    "name": "treeifyError",
+    "q": "Which error formatter builds a nested tree with properties and array items?"
+  },
+  {
+    "repo": "zod",
+    "path": "packages/zod/src/v4/core/parse.ts",
+    "name": "_safeParseAsync",
+    "q": "Which core parsing entry point returns a success or failure result for asynchronous schema validation?"
+  },
+  {
+    "repo": "zod",
+    "path": "packages/zod/src/v4/core/parse.ts",
+    "name": "validateFallback",
+    "q": "Where does a boolean validation fallback run synchronously and stop early on invalid input?"
+  },
+  {
+    "repo": "zod",
+    "path": "packages/zod/src/v4/core/util.ts",
+    "name": "floatSafeRemainder",
+    "q": "Which numeric helper computes a remainder without the usual floating-point rounding problems?"
+  },
+  {
+    "repo": "zod",
+    "path": "packages/zod/src/v4/core/util.ts",
+    "name": "promiseAllObject",
+    "q": "Where are promise-valued object properties resolved while retaining their original keys?"
+  },
+  {
+    "repo": "zod",
+    "path": "packages/zod/src/v4/core/util.ts",
+    "name": "codePointLength",
+    "q": "How does Zod count Unicode code points for a string length check?"
+  },
+  {
+    "repo": "zod",
+    "path": "packages/zod/src/v4/core/util.ts",
+    "name": "safeExtend",
+    "q": "Which object schema helper extends a shape while retaining its existing checks?"
+  }
+]

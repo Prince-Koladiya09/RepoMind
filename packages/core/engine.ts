@@ -19,23 +19,48 @@ export async function ollama(
   };
 }
 export function chunksFor(graph: Graph, files: Files) {
-  const chunks = [],
-    lines = new Map([...files].map(([p, s]) => [p, s.split("\n")]));
-  for (const n of graph.nodes) {
-    const src = lines.get(n.path)!;
-    for (let i = n.start; i <= n.end; i += 42) {
-      const end = Math.min(i + 47, n.end);
-      const code = src.slice(i - 1, end).join("\n");
-      if (code.trim())
+  const chunks: Chunk[] = [];
+  const owners = new Map(
+    [...files].map(([path, s]) => [
+      path,
+      new Int32Array(s.split("\n").length).fill(-1),
+    ]),
+  );
+  for (const n of graph.nodes)
+    owners.get(n.path)!.fill(n.id, n.start - 1, n.end);
+  for (const [path, text] of files) {
+    const lines = text.split("\n"),
+      ids = owners.get(path)!;
+    for (let i = 0; i < lines.length;) {
+      const id = ids[i],
+        start = i;
+      while (i < lines.length && ids[i] === id && i - start < 48) i++;
+      if (id < 0) continue;
+      const code = lines.slice(start, i).join("\n");
+      if (!code.trim()) continue;
+      for (let offset = 0; offset < code.length; offset += 3500)
         chunks.push({
-          id: n.id,
-          start: i,
-          end,
-          text: (n.path + " " + n.name + "\n" + code).slice(0, 4000),
+          id,
+          start: start + 1,
+          end: i,
+          text:
+            path +
+            " " +
+            graph.nodes[id].qualifiedName +
+            "\n" +
+            code.slice(offset, offset + 3500),
         });
-      if (end === n.end) break;
     }
   }
+  const present = new Set(chunks.map((c) => c.id));
+  for (const n of graph.nodes)
+    if (n.kind !== "file" && !present.has(n.id))
+      chunks.push({
+        id: n.id,
+        start: n.start,
+        end: n.end,
+        text: n.path + " " + n.qualifiedName,
+      });
   return chunks;
 }
 export async function embed(
@@ -43,6 +68,7 @@ export async function embed(
   model: string,
   cache: Map<string, number[]>,
   progress: Progress,
+  save?: (text: string, v: number[]) => void,
 ) {
   const vectors: number[][] = [];
   for (let i = 0; i < chunks.length; i += 16) {
@@ -51,9 +77,13 @@ export async function embed(
     if (missing.length) {
       const { embeddings } = await ollama("embed", {
         model,
-        input: missing.map((c) => c.text),
+        input: missing.map((c) => prefix(model, false) + c.text),
       });
-      missing.forEach((c, j) => cache.set(c.text, embeddings[j]));
+      missing.forEach((c, j) => {
+        if (!embeddings[j]?.length) throw Error("Missing embedding");
+        cache.set(c.text, embeddings[j]);
+        save?.(c.text, embeddings[j]);
+      });
     }
     vectors.push(...batch.map((c) => cache.get(c.text)!));
     progress("Embedding " + vectors.length + " / " + chunks.length);
@@ -123,20 +153,45 @@ export function walk(
   }
   return goal === null ? queue.slice(1) : null;
 }
-export async function search(g: Snapshot, q: string) {
+function prefix(model: string, query: boolean) {
+  return /nomic-embed-text/i.test(model)
+    ? query
+      ? "search_query: "
+      : "search_document: "
+    : "";
+}
+export type Mode = "bm25" | "vector" | "hybrid" | "graph";
+export async function search(
+  g: Snapshot,
+  q: string,
+  mode: Mode = "graph",
+  local?: () => number[],
+  budget = 5000,
+) {
   const ranks = new Map<number, number>();
   function fuse(indices: number[]) {
     indices
       .slice(0, 80)
       .forEach((i, k) => ranks.set(i, (ranks.get(i) || 0) + 1 / (60 + k)));
   }
-  fuse(g.keyword(tokens(q)));
+  if (mode !== "vector") fuse(g.keyword(tokens(q)));
+  const words = new Set(q.toLowerCase().split(/[^\w$]+/));
+  if (mode === "hybrid" || mode === "graph")
+    fuse(
+      g.chunks.flatMap((c, i) =>
+        words.has(g.nodes[c.id].name.toLowerCase()) ? [i] : [],
+      ),
+    );
+  if (mode !== "bm25" && local) fuse(local());
   let warning = "";
-  if (g.model) {
+  if (mode !== "bm25" && g.model && !local) {
     try {
       const {
         embeddings: [v],
-      } = await ollama("embed", { model: g.model, input: [q] });
+      } = await ollama("embed", {
+        model: g.model,
+        input: [prefix(g.model, true) + q],
+      });
       fuse(
         g.vectors
           .map((w) => w.reduce((a, b, i) => a + b * v[i], 0))
@@ -149,19 +204,9 @@ export async function search(g: Snapshot, q: string) {
       warning = "Embedding model unavailable. Showing text results.";
     }
   }
-  const words = new Set(q.toLowerCase().split(/[^\w$]+/));
   const ranked = [...ranks]
-    .map(([i, s]): [Chunk, number] => {
-      const c = g.chunks[i],
-        n = g.nodes[c.id];
-      return [
-        c,
-        s +
-          (words.has(n.name.toLowerCase()) ? 0.05 : 0) -
-          (n.kind === "file" ? 0.006 : 0),
-      ];
-    })
-    .sort((a, b) => b[1] - a[1]);
+    .sort((a, b) => b[1] - a[1])
+    .map(([i]) => g.chunks[i]);
   const results: (Chunk & { reason: string })[] = [],
     seen = new Set();
   function push(c: Chunk | undefined, reason: string) {
@@ -173,16 +218,25 @@ export async function search(g: Snapshot, q: string) {
         existing.reason = reason;
       return;
     }
+    const cost = Math.ceil(c.text.length / 3);
+    if (cost > budget) return;
+    budget -= cost;
     seen.add(c.id);
     results.push({ ...c, reason });
   }
-  for (const [c] of ranked) {
+  for (const c of ranked) {
     push(c, "search");
-    if (results.length === 6) break;
+    if (results.length === (mode === "graph" ? 6 : 10)) break;
   }
   const { incoming, outgoing } = (g.links ??= adjacency(g));
+  if (mode !== "graph") return { results, warning, answer: "" };
+  const weight = (e: Edge) =>
+    ({ exact: 3, inferred: 2, possible: 1 })[e.confidence] *
+    (["calls", "constructs", "renders"].includes(e.type) ? 2 : 1);
   for (const c of results.slice(0, 3)) {
-    for (const e of [...incoming[c.id], ...outgoing[c.id]]) {
+    for (const e of [...incoming[c.id], ...outgoing[c.id]].sort(
+      (a, b) => weight(b) - weight(a),
+    )) {
       if (results.length >= 12) break;
       if (e.type === "contains") continue;
       const id = e.from === c.id ? e.to : e.from;
@@ -203,6 +257,10 @@ export async function search(g: Snapshot, q: string) {
           e.line,
       );
     }
+  }
+  for (const c of ranked) {
+    if (results.length >= 10) break;
+    push(c, "search");
   }
   return { results, warning, answer: "" };
 }

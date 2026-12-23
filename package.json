@@ -10,6 +10,7 @@
     "node": ">=24.12"
   },
   "scripts": {
+    "eval":"node packages/cli/eval.ts",
     "start": "node --env-file-if-exists=.env dist/server/server.js",
     "cli": "node --env-file-if-exists=.env packages/cli/cli.ts",
     "test": "vitest run test",
