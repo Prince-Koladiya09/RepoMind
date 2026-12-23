@@ -4,11 +4,21 @@ RepoMind uses strict TypeScript and npm workspaces. Core contains discovery, ana
 
 ## Import and storage
 
-The local HTTP server sends one indexing job at a time to a Node worker. SQLite persists queue state so the server can pick up queued and interrupted jobs on restart. Clients can cancel work and poll for progress. The CLI uses the same indexer directly. Input is converted to a virtual file map. Sorted paths and source hashes form a content fingerprint independent of Git metadata. It is not a Git SHA. Identical latest snapshots with the same project label and embedding model return the previous ID. Changed snapshots rebuild the compiler graph to account for cross-file dependencies and reuse identical embedding inputs from the previous snapshot.
+The local HTTP server sends one indexing job at a time to a Node worker and reuses an idle worker for subsequent jobs. SQLite persists queue state so the server can pick up queued and interrupted jobs on restart. Clients can cancel work and poll for progress. The CLI uses the same indexer directly. Input is converted to a virtual file map. The snapshot fingerprint combines sorted source and configuration hashes with discovery warnings, the checkout path and any available Git metadata. With the same fingerprint and embedding model digest, an ordinary import returns the previous snapshot ID. Indexing reuses identical embedding inputs from the previous snapshot when the model digest matches.
 
 Versioned SQLite migrations create normalized records for repositories, snapshots, files, symbols, edges, chunks, embeddings and jobs in `.repomind/local.db`. FTS5 provides keyword search and is checked at startup. The previous scan storage is retained for legacy databases. Re-import the original source to create a snapshot in the current schema. Saving multiple snapshots increases disk usage. Delete superseded versions via Index.
 
 Archive discovery strips one shared enclosing directory so that snapshots can be compared across archives with different root names. Discovery applies nested `.gitignore` rules and `.repomindignore`. It reports skip reasons for oversized, binary, generated and syntactically invalid source files.
+
+## Incremental indexing and Git
+
+The warm worker caches analyzer state for its most recent local root. Every indexing job still discovers and reads source and reconstructs the symbol graph. Incremental analysis reuses unchanged TypeScript source files and per-file reference edges. Changes invalidate the affected files and their cached dependents. Project configuration and source file set changes, as well as source patterns that can affect project-wide bindings, trigger wider reference resolution. Full indexing clears the analyzer cache. The cache is in memory, so a new worker starts cold. ZIP and GitHub imports use full analysis.
+
+The local watcher uses recursive filesystem events and waits 350 ms after the last eligible event before queueing an index. The watch registration lives in the server process. Manual indexing can request an incremental or full run for a local snapshot.
+
+When a folder is the root of a Git checkout and Git is available, indexing stores the branch and HEAD SHA with the snapshot. The history endpoint reads up to 100 recent commits from the live checkout. The diff endpoint supports working-tree and staged patches or two local commit or branch refs. Git's rename detection applies to the patch. Snapshot comparisons continue to match symbols by stable ID.
+
+GitHub imports download the default branch archive. An optional `GITHUB_TOKEN` from the server process environment authenticates the GitHub API request for private repositories. RepoMind stores the repository name in a queued job and reads the token from the environment when downloading. A private checkout obtained using local Git can also be imported through its folder path.
 
 ## Resolution
 
@@ -26,7 +36,7 @@ Core indexes overlapping windows of up to 48 lines within each symbol and file, 
 
 ## Local API
 
-Send X-RepoMind: 1 on each request. Query the server from the local UI origin. GET /state returns the current job and saved scans. POST /folder?root=... accepts an absolute local folder path. POST /github?repo=owner/repo accepts a public repository name, and POST /upload?name=project.zip accepts raw ZIP bytes. Import requests start asynchronous work. Poll /state for progress and completion. POST /cancel cancels indexing work.
+Send X-RepoMind: 1 on each request. Query the server from the local UI origin. GET /state returns the current job and saved scans. POST /folder?root=... accepts an absolute local folder path. POST /github?repo=owner/repo accepts a GitHub repository name, and POST /upload?name=project.zip accepts raw ZIP bytes. Import requests start asynchronous work. Poll /state for progress and completion. POST /cancel cancels indexing work.
 
 The following GET routes take id as the snapshot parameter.
 
@@ -39,5 +49,7 @@ The following GET routes take id as the snapshot parameter.
 | /trace | node, target |
 | /compare | base snapshot ID |
 | /graph | none |
+| /history | none |
+| /gitdiff | base and head refs, or base=working or base=staged with head=HEAD |
 
-POST /delete?id=... removes an indexed snapshot.
+POST /delete?id=... removes an indexed snapshot. POST /reindex?id=...&full=false queues a local re-index. Set full=true to clear the analysis cache before indexing. POST /watch?id=...&enabled=true enables the local watcher, and enabled=false stops it.

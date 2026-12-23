@@ -1,3 +1,5 @@
+import { history, diff, observe } from "../core/git.ts";
+const watchers = new Map<string, () => void>();
 import Fastify, { LogController } from "fastify";
 import assets from "@fastify/static";
 import { basename, resolve } from "node:path";
@@ -55,6 +57,10 @@ const routes = {
   upload: { name: string },
   cancel: {},
   delete: { id },
+  history: { id },
+  gitdiff: { id, base: string, head: string },
+  watch: { id, enabled: { type: "boolean" } },
+  reindex: { id, full: { type: "boolean" } },
   overview: { id },
   graph: { id },
   compare: { id, base: id },
@@ -69,6 +75,9 @@ const routes = {
   trace: { id, node: integer, target: integer },
 };
 interface Query {
+  head: string;
+  full: boolean;
+  enabled: boolean;
   id: number;
   root: string;
   name: string;
@@ -83,7 +92,15 @@ interface Query {
 let cached: ReturnType<typeof load> | undefined, active: number;
 for (const [key, properties] of Object.entries(routes)) {
   app.route<{ Querystring: Query }>({
-    method: ["folder", "github", "upload", "delete", "cancel"].includes(key)
+    method: [
+      "watch",
+      "reindex",
+      "folder",
+      "github",
+      "upload",
+      "delete",
+      "cancel",
+    ].includes(key)
       ? "POST"
       : "GET",
     url: "/" + key,
@@ -124,6 +141,24 @@ for (const [key, properties] of Object.entries(routes)) {
           remove(id);
           cached = undefined;
           return { ok: true };
+      }
+      if (["history", "gitdiff", "watch", "reindex"].includes(key)) {
+        const scan = list().find((s) => s.id === id);
+        if (!scan?.root) throw Error("Import a local checkout first");
+        const { root, name } = scan;
+        if (key === "history") return history(root);
+        if (key === "gitdiff")
+          return { patch: diff(root, String(base), req.query.head) };
+        if (key === "reindex")
+          return enqueue({ root, name, full: req.query.full });
+        watchers.get(root)?.();
+        watchers.delete(root);
+        if (req.query.enabled)
+          watchers.set(
+            root,
+            observe(root, () => enqueue({ root, name })),
+          );
+        return { watching: watchers.has(root) };
       }
       if (!cached || active !== id) {
         cached = load(id);

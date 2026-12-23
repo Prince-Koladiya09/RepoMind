@@ -33,7 +33,7 @@ export function transaction<T>(fn: () => T) {
 }
 transaction(() => {
   const version = Number(db.prepare("PRAGMA user_version").get()?.user_version);
-  if (version > 2)
+  if (version > 3)
     throw Error(
       "Database created by a newer RepoMind. Update RepoMind or choose a different DATA_DIR.",
     );
@@ -56,12 +56,22 @@ transaction(() => {
       `ALTER TABLE symbols ADD COLUMN stableId TEXT; ALTER TABLE symbols ADD COLUMN qualifiedName TEXT; PRAGMA user_version=2;`,
     );
 });
+if (Number(db.prepare("PRAGMA user_version").get()?.user_version) < 3)
+  transaction(() => {
+    if (Number(db.prepare("PRAGMA user_version").get()?.user_version) < 3)
+      db.exec(
+        "ALTER TABLE snapshots ADD COLUMN root TEXT; ALTER TABLE snapshots ADD COLUMN branch TEXT; ALTER TABLE snapshots ADD COLUMN sha TEXT; ALTER TABLE jobs ADD COLUMN full INTEGER DEFAULT 0; PRAGMA user_version=3",
+      );
+  });
 export const legacy = db
   .prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='scans'")
   .get()
   ? "Legacy snapshots remain in local.db. Re-index the original folders or archives to use them."
   : "";
 interface Scan {
+  root?: string;
+  branch?: string;
+  sha?: string;
   id: number;
   name: string;
   revision: string;
@@ -70,7 +80,7 @@ interface Scan {
 export const list = () =>
   db
     .prepare(
-      "SELECT s.id,r.name,s.revision,s.created FROM snapshots s JOIN repositories r ON r.id=s.repository ORDER BY s.id DESC",
+      "SELECT s.id,s.root,s.branch,s.sha,r.name,s.revision,s.created FROM snapshots s JOIN repositories r ON r.id=s.repository ORDER BY s.id DESC",
     )
     .all() as unknown as Scan[];
 export function remove(id: number) {
@@ -86,6 +96,8 @@ export function save(
   name: string,
   revision: string,
   g: Omit<Snapshot, "keyword">,
+  root?: string,
+  git?: { branch: string; sha: string },
 ) {
   return transaction(() => {
     db.prepare("INSERT OR IGNORE INTO repositories(name) VALUES(?)").run(name);
@@ -105,6 +117,13 @@ export function save(
           name,
         ).lastInsertRowid,
     );
+    if (root)
+      db.prepare("UPDATE snapshots SET root=?,branch=?,sha=? WHERE id=?").run(
+        root,
+        git?.branch ?? null,
+        git?.sha ?? null,
+        id,
+      );
     const file = db.prepare("INSERT INTO files VALUES(?,?,?,?,?)");
     for (const [path, text] of g.files)
       file.run(id, path, hash(text), extname(path).slice(1), text);

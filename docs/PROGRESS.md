@@ -76,10 +76,30 @@ Phase 3 covers incremental indexing and Git integration.
 
 ## Phase 3 · Incremental indexing and Git
 
-- [ ] Add dependent invalidation, a debounced watcher, and manual and full indexing modes.
-- [ ] Support Git metadata, history, comparisons, renames and private GitHub credentials.
-- [ ] Verify full and incremental parity, and record timings for a one-file edit in a 1,000-file fixture.
-- [ ] Pass phase checks and commit.
+- [x] Implement dependent invalidation, a debounced watcher, and manual and full indexing modes.
+- [x] Implement Git metadata, history, comparisons, rename detection and environment-based GitHub credentials.
+- [x] Verify full and incremental analyzer parity, and record timings for a one-file edit in a 1,000-module fixture.
+- [x] Pass phase checks.
+- [ ] Record the phase commit and verify its GitHub branch ref.
+
+### Verification on Windows
+
+| Command or check | Result |
+| --- | --- |
+| `npm test` | Passed all 26 tests, including incremental parity. |
+| `npm run typecheck` | Passed. |
+| `npm run lint` | Passed. |
+| `npm run build` | Passed. |
+| One-file edit in a 1,000-module fixture | Warm incremental analysis took 156.63 ms versus 283.25 ms for full analysis. The graphs matched exactly, and the incremental run parsed and resolved one module. The timings cover analysis only. |
+| Read Git metadata, history and revision diff for the local checkout | Branch `main`, HEAD `7e9679f`, three history entries, and a 55,973-character patch comparing `HEAD~1` with `HEAD`. |
+
+Hosted GitHub, authenticated private imports and live file watcher behavior remain unverified.
+
+### Try it on Windows
+
+Run `npm ci`, `npm run build`, and `npm start` from the repository root. Open http://127.0.0.1:4317 and import the absolute path to a local checkout root. The [local API](DESIGN.md#local-api) describes how to request a re-index, toggle the watcher, and read Git history and patches.
+
+Phase 4 covers search ranking and evaluation.
 
 ## Phase 4 · Search and evaluation
 

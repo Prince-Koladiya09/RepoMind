@@ -52,6 +52,7 @@ export interface LanguageAdapter<Program, Symbols> {
 }
 export type Input = {
   name: string;
+  full?: boolean;
   root?: string;
   data?: Uint8Array;
   repo?: string;

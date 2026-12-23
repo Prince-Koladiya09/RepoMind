@@ -20,14 +20,15 @@ const { legacy, load, list, remove, db } =
 const { walk, ask } = await import("../packages/core/engine.ts");
 const { compare } = await import("../packages/core/compare.ts");
 const { config } = await import("../packages/core/config.ts");
-const { enqueue, state, cancel, recover } =
+const { enqueue, state, cancel, recover, closeIdleWorker } =
   await import("../packages/server/jobs.ts");
 const input = { root: resolve("test/fixtures/seatworks"), name: "Seatworks" };
 let id: number;
 beforeAll(async () => {
   id = await index(input, () => {});
 });
-afterAll(() => {
+afterAll(async () => {
+  await closeIdleWorker();
   db.close();
   vi.unstubAllEnvs();
   rmSync(dir, { recursive: true, force: true });

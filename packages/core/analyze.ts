@@ -145,6 +145,7 @@ function resolveReferences(
     warnings,
     routes,
   }: ReturnType<typeof extractSymbols>,
+  cache?: Incremental,
 ) {
   let calls = 0,
     unresolved = 0;
@@ -206,7 +207,23 @@ function resolveReferences(
   }
   for (const [r, h] of routes)
     if (h) connect(r, target(h), h, "calls", "inferred");
+  const ids = new Map(nodes.map((n) => [n.stableId, n.id]));
   for (const [path, file] of sources) {
+    const previous = cache?.saved.get(path);
+    if (previous && !cache?.dirty.has(path)) {
+      for (const e of previous.edges)
+        edges.push({
+          ...e,
+          from: ids.get(previous.nodes[e.from].stableId)!,
+          to: ids.get(previous.nodes[e.to].stableId)!,
+        });
+      calls += previous.calls;
+      unresolved += previous.unresolved;
+      continue;
+    }
+    const start = edges.length,
+      oldCalls = calls,
+      oldMissing = unresolved;
     function visit(n: ts.Node, owner: SymbolNode) {
       owner = refs.get(n) ?? owner;
       if (
@@ -272,6 +289,15 @@ function resolveReferences(
       ts.forEachChild(n, (x) => visit(x, owner));
     }
     visit(file, roots.get(path)!);
+    if (cache) {
+      cache.resolved++;
+      cache.saved.set(path, {
+        nodes,
+        edges: edges.slice(start),
+        calls: calls - oldCalls,
+        unresolved: unresolved - oldMissing,
+      });
+    }
   }
   return { nodes, edges, warnings, calls, unresolved };
 }
@@ -287,4 +313,75 @@ export const adapter: LanguageAdapter<
 export function analyze<P, S>(files: Files, language: LanguageAdapter<P, S>) {
   const program = language.parse(files);
   return language.resolveReferences(program, language.extractSymbols(program));
+}
+export class Incremental {
+  saved = new Map<
+    string,
+    { nodes: SymbolNode[]; edges: Edge[]; calls: number; unresolved: number }
+  >();
+  dirty = new Set<string>();
+  parsed = 0;
+  resolved = 0;
+  private previous?: Parsed;
+  private config = "";
+  run(files: Files) {
+    const old = this.previous;
+    const config = JSON.stringify([...(files.configs ?? [])]);
+    const reuse = new Map<string, ts.SourceFile>();
+    this.dirty.clear();
+    for (const [p, s] of files) {
+      const existing = old?.sources.get("/" + p);
+      if (existing?.text === s) reuse.set("/" + p, existing);
+      else this.dirty.add("/" + p);
+    }
+    this.parsed = files.size - reuse.size;
+    this.resolved = 0;
+    const project = parse(
+      Object.assign(new Map(files), {
+        reuse,
+        configs: files.configs,
+        warnings: files.warnings,
+      }),
+    );
+    // File set, global bindings and framework registrations can change resolution anywhere.
+    if (
+      !old ||
+      config !== this.config ||
+      old.sources.size !== project.sources.size ||
+      [...project.sources].some(
+        ([p, f]) =>
+          !old.sources.has(p) ||
+          !ts.isExternalModule(f) ||
+          /\b(implements|declare|fetch|route)\b/.test(f.text) ||
+          /\b(implements|declare|fetch|route)\b/.test(old.sources.get(p)!.text),
+      )
+    ) {
+      this.saved.clear();
+    } else {
+      const dependents = new Map<string, Set<string>>();
+      for (const [p, v] of this.saved)
+        for (const e of v.edges) {
+          const target = "/" + v.nodes[e.to].path;
+          if (!dependents.has(target)) dependents.set(target, new Set());
+          dependents.get(target)!.add(p);
+        }
+      for (const p of this.dirty)
+        for (const dep of dependents.get(p) ?? []) this.dirty.add(dep);
+    }
+    this.previous = project;
+    this.config = config;
+    const graph = resolveReferences(project, extractSymbols(project), this);
+    // Rebase references so old graphs can be collected after each edit.
+    const ids = new Map(graph.nodes.map((n) => [n.stableId, n.id]));
+    for (const value of this.saved.values())
+      if (value.nodes !== graph.nodes) {
+        value.edges = value.edges.map((e) => ({
+          ...e,
+          from: ids.get(value.nodes[e.from].stableId)!,
+          to: ids.get(value.nodes[e.to].stableId)!,
+        }));
+        value.nodes = graph.nodes;
+      }
+    return graph;
+  }
 }

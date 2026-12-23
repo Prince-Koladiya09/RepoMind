@@ -1,3 +1,7 @@
+import { metadata } from "./git.ts";
+import { Incremental } from "./analyze.ts";
+let cache = new Incremental(),
+  cachedRoot = "";
 import { folder, archive } from "./input.ts";
 import { analyze, hash, adapter } from "./analyze.ts";
 import { chunksFor, embed } from "./engine.ts";
@@ -20,14 +24,21 @@ async function digest(model: string) {
   return tag.digest;
 }
 export async function index(
-  { root, data, name, repo }: Input,
+  { root, data, name, repo, full }: Input,
   progress: Progress = console.log,
 ) {
   if (repo) {
     progress("Fetching default branch from GitHub");
+    const token = process.env.GITHUB_TOKEN;
     const res = await fetch(
-      "https://codeload.github.com/" + repo + "/zip/HEAD",
-      { redirect: "error", signal: AbortSignal.timeout(60000) },
+      token
+        ? "https://api.github.com/repos/" + repo + "/zipball/HEAD"
+        : "https://codeload.github.com/" + repo + "/zip/HEAD",
+      {
+        headers: token ? { Authorization: "Bearer " + token } : {},
+        redirect: token ? "follow" : "error",
+        signal: AbortSignal.timeout(60000),
+      },
     );
     if (!res.ok)
       throw Error("Cannot download public repository. Try ZIP import.");
@@ -44,9 +55,12 @@ export async function index(
   progress("Reading source");
   if (!root && !data) throw Error("Provide a folder or ZIP archive");
   const files = root ? await folder(root) : await archive(Buffer.from(data!));
+  const git = root ? metadata(root) : undefined;
   const revision = hash(
     JSON.stringify([
-      "v2",
+      "v3",
+      root,
+      git,
       [...files, ...files.configs].map(([p, s]) => [p, hash(s)]).sort(),
       files.warnings,
     ]),
@@ -55,25 +69,43 @@ export async function index(
     modelDigest = await digest(model);
   const previous = list().find((x) => x.name === name);
   const old = previous && load(previous.id);
-  if (previous?.revision === revision && old?.modelDigest === modelDigest)
+  if (
+    !full &&
+    previous?.revision === revision &&
+    old?.modelDigest === modelDigest
+  )
     return previous.id;
   progress("Resolving " + files.size + " files");
-  const g = analyze(files, adapter);
+  if (full || root !== cachedRoot) {
+    cache = new Incremental();
+    cachedRoot = root ?? "";
+  }
+  const g = root ? cache.run(files) : analyze(files, adapter);
+  if (root)
+    progress("Parsed " + cache.parsed + " files, resolved " + cache.resolved);
   const accepted = new Set(g.nodes.map((n) => n.path));
   for (const p of files.keys()) if (!accepted.has(p)) files.delete(p);
   const chunks = chunksFor(g, files);
   if (!chunks.length) throw Error("Empty project");
-  const cache = new Map<string, number[]>();
+  const vectorsByText = new Map<string, number[]>();
   if (model && old?.modelDigest === modelDigest)
-    old.chunks.forEach((c, i) => cache.set(c.text, old.vectors[i]));
-  const vectors = model ? await embed(chunks, model, cache, progress) : [];
+    old.chunks.forEach((c, i) => vectorsByText.set(c.text, old.vectors[i]));
+  const vectors = model
+    ? await embed(chunks, model, vectorsByText, progress)
+    : [];
   progress("Saving snapshot");
-  return save(name, revision, {
-    ...g,
-    files,
-    chunks,
-    vectors,
-    model,
-    modelDigest,
-  });
+  return save(
+    name,
+    revision,
+    {
+      ...g,
+      files,
+      chunks,
+      vectors,
+      model,
+      modelDigest,
+    },
+    root,
+    git,
+  );
 }
