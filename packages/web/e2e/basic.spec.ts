@@ -117,6 +117,15 @@ test("indexes a folder, finds source and callers, and deletes the snapshot", asy
       "return { seat: ticket.seat, amount: totalCost(ticket) };",
     );
 
+    const caller = page
+      .locator(".chain button:not(.active):not(.edge)")
+      .first();
+    const callerName = await caller.innerText();
+    await caller.click();
+    await expect(page.getByRole("heading", { name: callerName })).toBeVisible();
+    await expect(page.getByText(/reachable symbols/)).toBeVisible();
+    await expect(page.locator("header")).toBeVisible();
+
     await page.getByRole("button", { name: "Overview", exact: true }).click();
     await expect(
       page.getByRole("heading", { name: "Snapshot overview" }),

@@ -389,8 +389,21 @@ function Workspace({
   const [direction, setDirection] = useState("in");
   const [depth, setDepth] = useState(2);
   const [target, setTarget] = useState("");
-  const [paths, setPaths] = useState<ImpactPath[]>();
-  const [trace, setTrace] = useState<{ path: Edge[] | null }>();
+  const [impact, setImpact] = useState<{
+    focus: number;
+    direction: string;
+    depth: number;
+    paths?: ImpactPath[];
+    trace?: { path: Edge[] | null };
+  }>();
+  // A new selection renders before its request starts. Never draw old edges
+  // against a different root, even for that first render.
+  const { paths, trace } =
+    impact?.focus === focus &&
+    impact.direction === direction &&
+    impact.depth === depth
+      ? impact
+      : {};
   const [baseline, setBaseline] = useState<number>();
   const [changes, setChanges] = useState<Change[]>();
   const [source, setSource] = useState<SourceSelection>();
@@ -468,8 +481,7 @@ function Workspace({
     )
       .then((result) => {
         if (!request.signal.aborted) {
-          setTrace(undefined);
-          setPaths(result);
+          setImpact({ focus, direction, depth, paths: result });
         }
       })
       .catch((cause: unknown) => {
@@ -539,7 +551,8 @@ function Workspace({
         },
         { signal: request.signal },
       );
-      if (!request.signal.aborted) setTrace(result);
+      if (!request.signal.aborted)
+        setImpact({ focus, direction, depth, trace: result });
     } catch (cause) {
       if (!request.signal.aborted) onError(errorMessage(cause));
     }
@@ -772,11 +785,7 @@ function Workspace({
                   <select
                     aria-label="Direction"
                     value={direction}
-                    onChange={(event) => {
-                      setDirection(event.target.value);
-                      setPaths(undefined);
-                      setTrace(undefined);
-                    }}
+                    onChange={(event) => setDirection(event.target.value)}
                   >
                     <option value="in">Affected callers</option>
                     <option value="out">Dependencies</option>
@@ -784,11 +793,7 @@ function Workspace({
                   <select
                     aria-label="Depth"
                     value={depth}
-                    onChange={(event) => {
-                      setDepth(Number(event.target.value));
-                      setPaths(undefined);
-                      setTrace(undefined);
-                    }}
+                    onChange={(event) => setDepth(Number(event.target.value))}
                   >
                     {[1, 2, 3, 4, 5, 6].map((hop) => (
                       <option key={hop}>{hop}</option>
