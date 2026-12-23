@@ -28,6 +28,14 @@ Use `node packages/cli/cli.ts changes . working HEAD` for working-tree changes, 
 
 Rename previews use the TypeScript language service over indexed snapshot sources. They return file and line references together with a unified patch for review. Refresh the snapshot if source has changed since it was indexed.
 
+## Architecture insights
+
+Louvain clusters files using cross-file relationships. Strongly connected groups with multiple files identify circular dependencies. PageRank ranks the top 25 non-file symbols using call, construct, render and callback-reference edges. Entry points include indexed routes and files identified from common CLI or server names, a `bin` directory or a shebang.
+
+Execution flows follow the static symbol graph from these entry points. The report keeps up to 200 paths, with up to ten symbols per path and ten branches per expansion. Possible dead code lists functions, methods and classes with no incoming indexed references and no export marker on the declaration line. Dynamic dispatch, indirect exports and calls from outside the indexed source can affect both results.
+
+The Insights tab links to indexed source. Its Markdown export includes source paths and lines and a Mermaid diagram of up to 15 flows. If the analyzer finds no flows, the diagram lists up to ten central symbols.
+
 ## Resolution
 
 The JavaScript and TypeScript adapter reads `tsconfig.json` and `jsconfig.json` through the virtual file host. It resolves configuration inheritance and uses project `paths` and `baseUrl` settings when resolving modules. Workspace package resolution uses manifests and source available in the import. Installed dependencies outside the imported source and runtime module resolution can leave references unresolved.
@@ -74,6 +82,7 @@ The following GET routes take id as the snapshot parameter.
 | /gitdiff | base and head refs, or base=working or base=staged with head=HEAD |
 | /changes | base and head refs, or base=working, base=staged or base=pr/&lt;number&gt; with head=HEAD |
 | /rename | node and name |
+| /insights | none |
 
 POST /delete?id=... removes an indexed snapshot. POST /reindex?id=...&full=false queues a local re-index. Set full=true to clear the analysis cache before indexing. POST /watch?id=...&enabled=true enables the local watcher, and enabled=false stops it.
 

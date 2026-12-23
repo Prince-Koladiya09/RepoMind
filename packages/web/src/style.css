@@ -262,8 +262,15 @@ pre,
 .stable-id,
 .index-diagnostics,
 .change-report,
-.rename-preview {
+.rename-preview,
+.insights {
   overflow-wrap: anywhere;
+}
+.insight-link {
+  text-align: left;
+  border: 0;
+  padding: 3px;
+  color: var(--accent);
 }
 .git-changes {
   border-bottom: var(--border);

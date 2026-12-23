@@ -1,3 +1,4 @@
+import { insights } from "../core/insights.ts";
 import { changes, rename } from "../core/changes.ts";
 import { Readable } from "node:stream";
 import { respond } from "../core/chat.ts";
@@ -68,6 +69,7 @@ const routes = {
   watch: { id, enabled: { type: "boolean" } },
   reindex: { id, full: { type: "boolean" } },
   overview: { id },
+  insights: { id },
   graph: { id },
   compare: { id, base: id },
   ask: { id, q: string },
@@ -181,6 +183,8 @@ for (const [key, properties] of Object.entries(routes)) {
       switch (key) {
         case "rename":
           return rename(g, node, name);
+        case "insights":
+          return insights(g);
         case "overview":
           return {
             nodes,

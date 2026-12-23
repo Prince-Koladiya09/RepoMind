@@ -23,6 +23,7 @@ import {
 } from "./api.js";
 import Chat from "./Chat.js";
 import GitChanges from "./GitChanges.js";
+import Insights from "./Insights.js";
 import RenamePreview from "./RenamePreview.js";
 import type { SourceSelection } from "./Reader.js";
 import "./style.css";
@@ -44,6 +45,7 @@ const tabs = {
   chat: "Chat",
   impact: "Dependencies",
   diff: "Changes",
+  insights: "Insights",
   info: "Index",
 };
 type Tab = keyof typeof tabs;
@@ -754,6 +756,9 @@ function Workspace({
               </>
             )}
           </section>
+        )}
+        {tab === "insights" && (
+          <Insights snapshot={id} nodes={nodes} onSelect={select} />
         )}
         {tab === "info" && (
           <section>

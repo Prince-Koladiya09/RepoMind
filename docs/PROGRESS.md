@@ -175,9 +175,25 @@ Run `npm ci` and `npm run build`. From a Git checkout, run `node packages/cli/cl
 
 ## Phase 7 · Architecture insights
 
-- [ ] Compute clusters, centrality, cycles, entry points and possible dead code.
-- [ ] Trace route and CLI flows and document architecture with Mermaid and citations.
-- [ ] Pass phase checks and commit.
+- [x] Compute Louvain communities, PageRank centrality, cycles, entry points and possible dead code.
+- [x] Trace static route and CLI flows and export architecture Markdown with Mermaid and source references.
+- [x] Pass phase checks.
+- [ ] Record the phase commit and verify its GitHub branch ref.
+
+### Verification on Windows
+
+| Command | Result |
+| --- | --- |
+| `npm test` | Passed all 33 tests. The architecture fixture checks a module cycle, a bounded CLI flow, a possible dead-code candidate, PageRank and an exported source reference. |
+| `npm run typecheck` | Passed. |
+| `npm run lint` | Passed. |
+| `npm run build` | Passed. |
+
+Route flows, browser navigation and Markdown download were outside the architecture fixture. The report describes static reachability and possible dead code.
+
+### Try it on Windows
+
+Run `npm ci`, `npm run build`, and `npm start`. Open http://127.0.0.1:4317, import a local repository, and open **Insights** to view the architecture report or export it as Markdown. The next phase covers the web interface.
 
 ## Phase 8 · Web interface
 

@@ -87,6 +87,16 @@ export interface RenameReport {
   references: { path: string; line: number }[];
 }
 
+export interface InsightsReport {
+  clusters: string[][];
+  central: { id: number; score: number }[];
+  cycles: string[][];
+  entries: number[];
+  possibleDead: number[];
+  flows: number[][];
+  markdown: string;
+}
+
 export function downloadText(text: string, filename: string, type: string) {
   const link = document.createElement("a");
   link.href = URL.createObjectURL(new Blob([text], { type }));
