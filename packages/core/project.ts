@@ -123,5 +123,12 @@ export function parse(files: Files) {
     resolveModuleNames: (names, from) => names.map((n) => resolve(n, from)),
   };
   const program = ts.createProgram([...sources.keys()], defaults, host);
-  return { sources, checker: program.getTypeChecker(), resolve, warnings };
+  return {
+    host,
+    options: defaults,
+    sources,
+    checker: program.getTypeChecker(),
+    resolve,
+    warnings,
+  };
 }

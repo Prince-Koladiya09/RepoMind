@@ -260,8 +260,29 @@ pre,
   color: #6b66a0;
 }
 .stable-id,
-.index-diagnostics {
+.index-diagnostics,
+.change-report,
+.rename-preview {
   overflow-wrap: anywhere;
+}
+.git-changes {
+  border-bottom: var(--border);
+  margin-bottom: 20px;
+  padding-bottom: 16px;
+}
+.git-changes form {
+  align-items: end;
+}
+.git-changes label {
+  display: grid;
+  gap: 5px;
+}
+.rename-preview summary {
+  cursor: pointer;
+}
+.rename-preview pre {
+  max-height: 22rem;
+  overflow: auto;
 }
 .index-diagnostics {
   padding-inline-start: 24px;

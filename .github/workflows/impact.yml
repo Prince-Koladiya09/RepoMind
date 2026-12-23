@@ -1,0 +1,36 @@
+name: RepoMind impact
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened]
+permissions:
+  contents: read
+  pull-requests: write
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts
+      - name: Analyze Git objects using the trusted base only
+        env:
+          PR_NUMBER: ${{ github.event.number }}
+          PR_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          git fetch origin "refs/pull/$PR_NUMBER/head"
+          base=$(git merge-base HEAD "$PR_SHA")
+          status=0
+          node packages/cli/cli.ts changes . "$base" "$PR_SHA" > "$RUNNER_TEMP/impact.md" || status=$?
+          if [ "$status" != 0 ] && [ "$status" != 2 ]; then exit "$status"; fi
+      - uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('node:fs')
+            const body = fs.readFileSync(process.env.RUNNER_TEMP + '/impact.md', 'utf8').slice(0, 60000)
+            await github.rest.issues.createComment({...context.repo, issue_number: context.issue.number, body})
+

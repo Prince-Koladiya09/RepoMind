@@ -71,6 +71,30 @@ export interface Change {
   state: string;
 }
 
+export interface ChangeReport {
+  markdown: string;
+  risk: number;
+  reasons: string[];
+  changed: string[];
+  callers: { name: string; depth: number; path: string }[];
+  routes: string[];
+  exports: string[];
+  tests: string[];
+}
+
+export interface RenameReport {
+  patch: string;
+  references: { path: string; line: number }[];
+}
+
+export function downloadText(text: string, filename: string, type: string) {
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(new Blob([text], { type }));
+  link.download = filename;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+}
+
 async function request(
   action: string,
   params: Record<string, string | number> = {},

@@ -10,6 +10,7 @@
 import { createRoot } from "react-dom/client";
 import {
   api,
+  downloadText,
   errorMessage,
   type Answer,
   type Change,
@@ -21,6 +22,8 @@ import {
   type Scan,
 } from "./api.js";
 import Chat from "./Chat.js";
+import GitChanges from "./GitChanges.js";
+import RenamePreview from "./RenamePreview.js";
 import type { SourceSelection } from "./Reader.js";
 import "./style.css";
 
@@ -440,13 +443,11 @@ function Workspace({
   async function download() {
     try {
       const data = await api<unknown>("graph", { id });
-      const link = document.createElement("a");
-      link.href = URL.createObjectURL(
-        new Blob([JSON.stringify(data)], { type: "application/json" }),
+      downloadText(
+        JSON.stringify(data),
+        `graph-${id}.json`,
+        "application/json",
       );
-      link.download = `graph-${id}.json`;
-      link.click();
-      setTimeout(() => URL.revokeObjectURL(link.href), 1000);
     } catch (cause) {
       onError(errorMessage(cause));
     }
@@ -598,6 +599,14 @@ function Workspace({
                     <span>Stable ID</span> <code>{symbol.stableId}</code>
                   </p>
                 )}
+                {symbol.kind !== "file" && (
+                  <RenamePreview
+                    key={symbol.id}
+                    snapshot={id}
+                    node={symbol.id}
+                    name={symbol.name}
+                  />
+                )}
                 <div className="row">
                   <select
                     aria-label="Direction"
@@ -697,6 +706,7 @@ function Workspace({
             )}
           </section>
         )}
+        {tab === "diff" && <GitChanges snapshot={id} />}
         {tab === "diff" && (
           <section>
             <h2>Compare this snapshot with</h2>

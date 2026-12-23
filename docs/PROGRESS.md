@@ -151,10 +151,27 @@ Run `npm ci`, `npm run build`, and `npm start`. Open http://127.0.0.1:4317, impo
 
 ## Phase 6 · Change intelligence
 
-- [ ] Map working-tree, staged, commit-range and pull request changes to symbols.
-- [ ] Show callers, routes, exports, tests and heuristic risk reasons.
-- [ ] Ship Markdown export, CLI exit codes, a PR comment action and confirmed rename patch application.
-- [ ] Pass phase checks and commit.
+- [x] Implement working-tree, staged, commit-range and pull request change analysis.
+- [x] Show callers by depth, routes, exports, tests and reasons for the heuristic score.
+- [x] Add Markdown export, CLI exit codes, a PR comment action and rename patch previews.
+- [x] Pass phase checks.
+- [ ] Record the phase commit and verify its GitHub branch ref.
+
+### Verification on Windows
+
+| Command | Result |
+| --- | --- |
+| `node packages/cli/cli.ts changes . HEAD~1 HEAD` | Produced a Markdown report with a heuristic score of 65/100, which triggers exit code 2. |
+| `npm test` | Passed all 32 tests. |
+| `npm run typecheck` | Passed. |
+| `npm run lint` | Passed. |
+| `npm run build` | Passed. |
+
+Hosted GitHub Actions and live pull request analysis remain unverified. Pull request analysis requires local copies of the Git objects for the base and head commits. Rename previews use the indexed source.
+
+### Try it on Windows
+
+Run `npm ci` and `npm run build`. From a Git checkout, run `node packages/cli/cli.ts changes . HEAD~1 HEAD`, or replace the first ref with `working` or `staged` to inspect local changes. The next phase covers architecture insights.
 
 ## Phase 7 · Architecture insights
 

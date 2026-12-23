@@ -1,3 +1,4 @@
+import { changes } from "../core/changes.ts";
 import { resolve, basename } from "node:path";
 import { index } from "../core/indexer.ts";
 import { list, load } from "../core/store.ts";
@@ -5,6 +6,12 @@ import { respond } from "../core/chat.ts";
 import { walk } from "../core/engine.ts";
 async function main() {
   const [cmd, value, ...args] = process.argv.slice(2);
+  if (cmd === "changes") {
+    const report = await changes(resolve(value || "."), args[0], args[1]);
+    console.log(report.markdown);
+    if (report.risk >= 60) process.exitCode = 2;
+    return;
+  }
   if (cmd === "index") {
     const root = resolve(value || ".");
     console.log(

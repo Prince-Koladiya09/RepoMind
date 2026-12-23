@@ -20,6 +20,14 @@ When a folder is the root of a Git checkout and Git is available, indexing store
 
 GitHub imports download the default branch archive. An optional `GITHUB_TOKEN` from the server process environment authenticates the GitHub API request for private repositories. RepoMind stores the repository name in a queued job and reads the token from the environment when downloading. A private checkout obtained using local Git can also be imported through its folder path.
 
+## Change intelligence
+
+Change analysis maps old and new diff hunks to overlapping symbols, then follows incoming graph edges and records the shortest depth to affected callers. The report lists affected routes, potential exports and linked tests. Export detection uses declaration text, and test detection uses paths. The heuristic score lists its contributing factors, including direct fan-in, public API or routes, absent linked tests and low-confidence edges.
+
+Use `node packages/cli/cli.ts changes . working HEAD` for working-tree changes, `staged HEAD` for staged changes, or two Git refs for a revision comparison. The command prints Markdown and exits with code 2 for a heuristic score of at least 60. A base of `pr/<number>` looks up the pull request through the GitHub origin and requires both referenced commits to be available locally. The GitHub Action runs the tool from the base revision, fetches the PR head as Git objects, and posts the report.
+
+Rename previews use the TypeScript language service over indexed snapshot sources. They return file and line references together with a unified patch for review. Refresh the snapshot if source has changed since it was indexed.
+
 ## Resolution
 
 The JavaScript and TypeScript adapter reads `tsconfig.json` and `jsconfig.json` through the virtual file host. It resolves configuration inheritance and uses project `paths` and `baseUrl` settings when resolving modules. Workspace package resolution uses manifests and source available in the import. Installed dependencies outside the imported source and runtime module resolution can leave references unresolved.
@@ -64,6 +72,8 @@ The following GET routes take id as the snapshot parameter.
 | /graph | none |
 | /history | none |
 | /gitdiff | base and head refs, or base=working or base=staged with head=HEAD |
+| /changes | base and head refs, or base=working, base=staged or base=pr/&lt;number&gt; with head=HEAD |
+| /rename | node and name |
 
 POST /delete?id=... removes an indexed snapshot. POST /reindex?id=...&full=false queues a local re-index. Set full=true to clear the analysis cache before indexing. POST /watch?id=...&enabled=true enables the local watcher, and enabled=false stops it.
 

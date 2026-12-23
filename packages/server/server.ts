@@ -1,3 +1,4 @@
+import { changes, rename } from "../core/changes.ts";
 import { Readable } from "node:stream";
 import { respond } from "../core/chat.ts";
 import { db, conversation } from "../core/store.ts";
@@ -61,6 +62,8 @@ const routes = {
   cancel: {},
   delete: { id },
   history: { id },
+  changes: { id, base: string, head: string },
+  rename: { id, node: integer, name: string },
   gitdiff: { id, base: string, head: string },
   watch: { id, enabled: { type: "boolean" } },
   reindex: { id, full: { type: "boolean" } },
@@ -148,10 +151,12 @@ for (const [key, properties] of Object.entries(routes)) {
           cached = undefined;
           return { ok: true };
       }
-      if (["history", "gitdiff", "watch", "reindex"].includes(key)) {
+      if (["changes", "history", "gitdiff", "watch", "reindex"].includes(key)) {
         const scan = list().find((s) => s.id === id);
         if (!scan?.root) throw Error("Import a local checkout first");
         const { root, name } = scan;
+        if (key === "changes")
+          return changes(root, String(base), req.query.head);
         if (key === "history") return history(root);
         if (key === "gitdiff")
           return { patch: diff(root, String(base), req.query.head) };
@@ -174,6 +179,8 @@ for (const [key, properties] of Object.entries(routes)) {
       const g = cached;
       const { nodes, edges, warnings, calls, unresolved, model, files } = g;
       switch (key) {
+        case "rename":
+          return rename(g, node, name);
         case "overview":
           return {
             nodes,
