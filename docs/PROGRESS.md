@@ -1,6 +1,19 @@
 ﻿# RepoMind progress
 
-This checklist records implementation and verification separately. Phase 1 implementation and local Windows verification are complete.
+This checklist records implementation and verification separately. Phases 1–8 are committed locally. The configured GitHub `origin` returned “Repository not found,” so publication and remote verification remain pending for every phase.
+
+| Phase | Local commit | GitHub verification |
+| --- | --- | --- |
+| 1 | `6d28d09` | Pending |
+| 2 | `7e9679f` | Pending |
+| 3 | `8ee180a` | Pending |
+| 4 | `e269f11` | Pending |
+| 5 | `757d287` | Pending |
+| 6 | `a71502a` | Pending |
+| 7 | `a6f9b25` | Pending |
+| 8 | `HEAD` at this checkpoint | Pending |
+
+Run `npm run phases` to preview the committed checkpoints. With a configured GitHub `origin`, `npm run phases -- --push` publishes the commits in sequence to `origin/main` and verifies the remote branch after each push.
 
 ## Phase 1 · Foundation
 
@@ -12,7 +25,8 @@ This checklist records implementation and verification separately. Phase 1 imple
 - [x] Test existing features, including the six affected bookingFee callers, and remove demo controls from the main UI.
 - [x] Run typecheck, lint, tests and build. Verify the fresh-install sequence with npm ci, npm test, npm run build and npm start.
 - [x] Record verification results and Windows tryout steps.
-- [x] Commit the phase.
+- [x] Commit the phase locally.
+- [ ] Verify the published GitHub branch ref.
 
 ### Verification on Windows
 
@@ -54,7 +68,8 @@ Phase 2 addresses analysis accuracy, import normalization and skip handling, wit
 - [x] Normalize archive roots, apply nested ignore rules, and surface skip reasons.
 - [x] Pass analysis defect regression tests and document 30 manually checked edges across three repositories.
 - [x] Pass phase checks.
-- [ ] Record the phase commit and verify its GitHub branch ref. A GitHub remote was unavailable at the time of this report.
+- [x] Commit the phase locally.
+- [ ] Verify the published GitHub branch ref.
 
 ### Verification on Windows
 
@@ -80,7 +95,8 @@ Phase 3 covers incremental indexing and Git integration.
 - [x] Implement Git metadata, history, comparisons, rename detection and environment-based GitHub credentials.
 - [x] Verify full and incremental analyzer parity, and record timings for a one-file edit in a 1,000-module fixture.
 - [x] Pass phase checks.
-- [ ] Record the phase commit and verify its GitHub branch ref.
+- [x] Commit the phase locally.
+- [ ] Verify the published GitHub branch ref.
 
 ### Verification on Windows
 
@@ -108,7 +124,8 @@ Phase 4 covers search ranking and evaluation.
 - [x] Evaluate four retrieval modes on 50 questions and report misses.
 - [x] Pass phase checks.
 - [ ] Measure an optional local reranker.
-- [ ] Record the phase commit and verify its GitHub branch ref. GitHub was inaccessible during verification.
+- [x] Commit the phase locally.
+- [ ] Verify the published GitHub branch ref.
 
 ### Verification on Windows
 
@@ -132,7 +149,8 @@ Run `npm ci`, `npm run build`, and `npm start` from the repository root. Import 
 - [x] Add bounded read-only tools, clickable citations and missing-evidence handling.
 - [x] Test citation rejection, repository instructions as untrusted data, and evidence fallback without live Ollama.
 - [x] Pass phase checks.
-- [ ] Record the phase commit and verify its GitHub branch ref.
+- [x] Commit the phase locally.
+- [ ] Verify the published GitHub branch ref.
 
 ### Verification on Windows
 
@@ -155,7 +173,8 @@ Run `npm ci`, `npm run build`, and `npm start`. Open http://127.0.0.1:4317, impo
 - [x] Show callers by depth, routes, exports, tests and reasons for the heuristic score.
 - [x] Add Markdown export, CLI exit codes, a PR comment action and rename patch previews.
 - [x] Pass phase checks.
-- [ ] Record the phase commit and verify its GitHub branch ref.
+- [x] Commit the phase locally.
+- [ ] Verify the published GitHub branch ref.
 
 ### Verification on Windows
 
@@ -178,7 +197,8 @@ Run `npm ci` and `npm run build`. From a Git checkout, run `node packages/cli/cl
 - [x] Compute Louvain communities, PageRank centrality, cycles, entry points and possible dead code.
 - [x] Trace static route and CLI flows and export architecture Markdown with Mermaid and source references.
 - [x] Pass phase checks.
-- [ ] Record the phase commit and verify its GitHub branch ref.
+- [x] Commit the phase locally.
+- [ ] Verify the published GitHub branch ref.
 
 ### Verification on Windows
 
@@ -197,8 +217,25 @@ Run `npm ci`, `npm run build`, and `npm start`. Open http://127.0.0.1:4317, impo
 
 ## Phase 8 · Web interface
 
-- [ ] Complete repository management, overview, code navigation, graph, search and chat, changes, insights and settings.
-- [ ] Implement graph interaction, size limits and JSON, SVG and PNG exports.
-- [ ] Cover loading, empty and error states, cancellation, keyboard access, themes and responsive layout.
-- [ ] Pass Playwright import, search, source navigation, impact and deletion scenarios.
-- [ ] Pass phase checks and commit.
+- [x] Complete repository management, overview, code navigation, graph, search and chat, changes, insights and settings.
+- [x] Add graph expand-on-click, pan and zoom, type filters, display limits and JSON, SVG and PNG exports.
+- [x] Add loading, empty and error states, cancellation, keyboard access, themes and responsive layout.
+- [x] Pass Playwright import, search, source navigation, impact and deletion scenarios.
+- [x] Pass unit tests, typecheck, lint and build.
+- [x] Commit the phase locally.
+- [ ] Verify the published GitHub branch ref.
+
+### Verification on Windows
+
+| Command | Result |
+| --- | --- |
+| `npm test` | Passed all 35 tests. |
+| `npm run typecheck` | Passed. |
+| `npm run lint` | Passed. |
+| `npm run build` | Passed. |
+| `npm run test:e2e` | Passed the Chromium scenario in 6.0 s. It covered folder import, source search, references, definition, impact, JSON/SVG/PNG graph downloads, insights, dark theme at 390 px and deletion. |
+| `npm run phases` | Previewed the local checkpoint sequence with Git access. |
+
+### Try it on Windows
+
+Run `npm ci`, `npm run build`, and `npm start`. Open http://127.0.0.1:4317 and import a repository. Select a symbol in the source reader, then choose **Go to definition** or **Find references**. In **Graph**, expand a node, filter relationships or export the visible graph. Open **Settings** for theme, re-index and watch controls. The next phase covers MCP and CLI.

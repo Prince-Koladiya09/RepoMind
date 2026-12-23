@@ -3,6 +3,15 @@
   name: string;
   revision: string;
   created: string;
+  root?: string;
+  sha?: string;
+  branch?: string;
+}
+
+export interface Commit {
+  sha: string;
+  date: string;
+  subject: string;
 }
 
 export interface SymbolNode {

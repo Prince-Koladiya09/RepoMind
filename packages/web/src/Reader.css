@@ -1,0 +1,37 @@
+.reader-navigation {
+  padding: 0 20px 12px;
+}
+
+.reader-navigation [role="group"] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.reader-navigation button {
+  background: #23334c;
+  border-color: #617394;
+  color: #edf3ff;
+}
+
+.reader-navigation p {
+  color: #c1cbe2;
+  font-size: 0.85rem;
+  margin: 8px 0 0;
+}
+
+.reader-navigation ul {
+  list-style: none;
+  max-height: 9rem;
+  overflow: auto;
+  padding: 0;
+}
+
+.reader-navigation li + li {
+  margin-top: 4px;
+}
+
+.reader-navigation li button {
+  overflow-wrap: anywhere;
+  text-align: left;
+}

@@ -34,6 +34,34 @@ afterAll(async () => {
   rmSync(dir, { recursive: true, force: true });
 });
 describe("local snapshots", () => {
+  it("keeps compiler aliases available to navigation after a database reload", async () => {
+    const { save } = await import("../packages/core/store.ts");
+    const { navigate } = await import("../packages/core/navigation.ts");
+    const g = load(id);
+    g.files.configs = new Map([
+      [
+        "tsconfig.json",
+        '{"compilerOptions":{"baseUrl":".","paths":{"@/*":["*"]}}}',
+      ],
+    ]);
+    g.files.set(
+      "checkout.ts",
+      g.files.get("checkout.ts")!.replace("./pricing", "@/pricing"),
+    );
+    const copy = save("aliases", "alias-test", g);
+    try {
+      const restored = load(copy);
+      const n = restored.nodes.find((n) => n.name === "checkout")!;
+      const col =
+        restored.files.get("checkout.ts")!.split("\n")[3].indexOf("totalCost") +
+        1;
+      expect(navigate(restored, n.id, 4, col).definitions[0].path).toBe(
+        "pricing.ts",
+      );
+    } finally {
+      remove(copy);
+    }
+  });
   it("explains how to upgrade without removing legacy rows", () => {
     expect(legacy).toContain("Re-index");
     expect(db.prepare("SELECT id FROM scans").get()?.id).toBe(1);

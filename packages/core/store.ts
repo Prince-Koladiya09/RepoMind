@@ -1,4 +1,5 @@
 import { DatabaseSync } from "node:sqlite";
+import ts from "typescript";
 import { mkdirSync } from "node:fs";
 import { resolve, extname } from "node:path";
 import { settings } from "./config.ts";
@@ -33,7 +34,7 @@ export function transaction<T>(fn: () => T) {
 }
 transaction(() => {
   const version = Number(db.prepare("PRAGMA user_version").get()?.user_version);
-  if (version > 4)
+  if (version > 5)
     throw Error(
       "Database created by a newer RepoMind. Update RepoMind or choose a different DATA_DIR.",
     );
@@ -65,7 +66,7 @@ if (Number(db.prepare("PRAGMA user_version").get()?.user_version) < 3)
   });
 transaction(() => {
   db.exec(
-    "CREATE TABLE IF NOT EXISTS conversations(id INTEGER PRIMARY KEY,snapshot INTEGER REFERENCES snapshots ON DELETE CASCADE,question TEXT,answer TEXT);PRAGMA user_version=4",
+    "CREATE TABLE IF NOT EXISTS conversations(id INTEGER PRIMARY KEY,snapshot INTEGER REFERENCES snapshots ON DELETE CASCADE,question TEXT,answer TEXT);CREATE TABLE IF NOT EXISTS resolution(snapshot INTEGER REFERENCES snapshots ON DELETE CASCADE,path TEXT,metadata TEXT,PRIMARY KEY(snapshot,path));PRAGMA user_version=5",
   );
 });
 export function conversation(snapshot: number) {
@@ -144,6 +145,22 @@ export function save(
     const file = db.prepare("INSERT INTO files VALUES(?,?,?,?,?)");
     for (const [path, text] of g.files)
       file.run(id, path, hash(text), extname(path).slice(1), text);
+    const metadata = db.prepare("INSERT INTO resolution VALUES(?,?,?)");
+    for (const [path, text] of g.files.configs ?? []) {
+      if (
+        !/(compilerOptions|extends)/.test(text) &&
+        !/(^|\/)package\.json$/.test(path)
+      )
+        continue;
+      const parsed = ts.parseConfigFileTextToJson(path, text).config;
+      if (!parsed) continue;
+      const { name, source, exports, module, main, types, compilerOptions } =
+        parsed;
+      const config = /(^|\/)package\.json$/.test(path)
+        ? { name, source, exports, module, main, types }
+        : { compilerOptions, extends: parsed.extends };
+      metadata.run(id, path, JSON.stringify(config));
+    }
     const sym = db.prepare("INSERT INTO symbols VALUES(?,?,?,?,?,?,?,?,?,?,?)");
     for (const n of g.nodes)
       sym.run(
@@ -187,10 +204,19 @@ export function load(id: number): Snapshot {
     unresolved: Number(meta.unresolved),
     model: String(meta.model),
     modelDigest: String(meta.modelDigest),
-    files: new Map(
-      rows("SELECT path,source FROM files WHERE snapshot=? ORDER BY rowid").map(
-        (r) => [String(r.path), String(r.source)],
+    files: Object.assign(
+      new Map(
+        rows(
+          "SELECT path,source FROM files WHERE snapshot=? ORDER BY rowid",
+        ).map((r) => [String(r.path), String(r.source)]),
       ),
+      {
+        configs: new Map(
+          rows("SELECT path,metadata FROM resolution WHERE snapshot=?").map(
+            (r) => [String(r.path), String(r.metadata)],
+          ),
+        ),
+      },
     ),
     nodes: rows(
       "SELECT id,path,name,kind,start,end,parent,digest,stableId,qualifiedName FROM symbols WHERE snapshot=? ORDER BY id",

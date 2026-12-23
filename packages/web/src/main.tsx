@@ -6,6 +6,7 @@
   useEffect,
   useRef,
   useState,
+  type ReactNode,
 } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -25,35 +26,59 @@ import Chat from "./Chat.js";
 import GitChanges from "./GitChanges.js";
 import Insights from "./Insights.js";
 import RenamePreview from "./RenamePreview.js";
+import {
+  OverviewPanel,
+  readPreference,
+  RepositoryLibrary,
+  RepositorySettings,
+  savePreference,
+  type StartView,
+  type Theme,
+} from "./RepositoryViews.js";
 import type { SourceSelection } from "./Reader.js";
 import "./style.css";
 
 const Reader = lazy(() => import("./Reader.js"));
 const DependencyMap = lazy(() => import("./DependencyMap.js"));
+const GraphView = lazy(() => import("./GraphView.js"));
 
 interface RepositoryState {
   legacy?: string;
   scans: Scan[];
   chat: string;
   job: Job;
+  watching?: string[];
 }
 
 const scanLabel = (scan: Scan) =>
   `${scan.name} · ${scan.revision.slice(0, 8)} #${scan.id}`;
 const tabs = {
-  ask: "Ask",
+  overview: "Overview",
+  ask: "Source search",
   chat: "Chat",
+  graph: "Graph",
   impact: "Dependencies",
   diff: "Changes",
   insights: "Insights",
   info: "Index",
+  settings: "Settings",
 };
 type Tab = keyof typeof tabs;
 
 function App() {
   const [state, setState] = useState<RepositoryState>();
   const [selected, setSelected] = useState<number>();
+  const [library, setLibrary] = useState(false);
+  const [theme, setTheme] = useState<Theme>(() => {
+    const value = readPreference("theme");
+    return value === "light" || value === "dark" ? value : "system";
+  });
+  const [startView, setStartView] = useState<StartView>(() => {
+    const value = readPreference("startView");
+    return value === "overview" || value === "graph" ? value : "ask";
+  });
   const [error, setError] = useState("");
+  const [connectionError, setConnectionError] = useState("");
   const [importing, setImporting] = useState(false);
   const [cancelling, setCancelling] = useState(false);
   const zip = useRef<HTMLInputElement>(null);
@@ -61,6 +86,15 @@ function App() {
   const current =
     state?.scans.find((scan) => scan.id === selected) ?? state?.scans[0];
   const job = state?.job;
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    savePreference("theme", theme);
+  }, [theme]);
+
+  useEffect(() => {
+    savePreference("startView", startView);
+  }, [startView]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -73,6 +107,7 @@ function App() {
           { signal: controller.signal },
         );
         if (controller.signal.aborted) return;
+        setConnectionError("");
         if (
           response.job.id &&
           response.job.id !== lastJob.current?.id &&
@@ -83,7 +118,7 @@ function App() {
         lastJob.current = response.job;
         setState(response);
       } catch (cause) {
-        if (!controller.signal.aborted) setError(errorMessage(cause));
+        if (!controller.signal.aborted) setConnectionError(errorMessage(cause));
       } finally {
         if (!controller.signal.aborted)
           timer = setTimeout(() => void poll(), 500);
@@ -98,7 +133,7 @@ function App() {
 
   async function start(
     action: string,
-    params: Record<string, string>,
+    params: Record<string, number | string>,
     body?: File,
   ) {
     setError("");
@@ -109,6 +144,7 @@ function App() {
         body: body?.type ? body : body?.slice(0, body.size, "application/zip"),
       });
       setState((previous) => previous && { ...previous, job: next });
+      setLibrary(false);
     } catch (cause) {
       setError(errorMessage(cause));
     } finally {
@@ -159,10 +195,39 @@ function App() {
     }
   }
 
+  async function watch(scan: Scan, enabled: boolean) {
+    setError("");
+    try {
+      const result = await api<{ watching: boolean }>(
+        "watch",
+        { id: scan.id, enabled: String(enabled) },
+        { method: "POST" },
+      );
+      const root = scan.root;
+      if (!root) return;
+      setState((previous) => {
+        if (!previous) return previous;
+        const watching = (previous.watching ?? []).filter(
+          (path) => path !== root,
+        );
+        if (result.watching) watching.push(root);
+        return { ...previous, watching };
+      });
+    } catch (cause) {
+      setError(errorMessage(cause));
+    }
+  }
+
+  function openSnapshot(id: number) {
+    setError("");
+    setSelected(id);
+    setLibrary(false);
+  }
+
   const [overview, setOverview] = useState<{ id: number; data: Overview }>();
   const id = current?.id;
   useEffect(() => {
-    if (id === undefined) return;
+    if (id === undefined || library) return;
     const controller = new AbortController();
     void api<Overview>("overview", { id }, { signal: controller.signal })
       .then((data) => setOverview({ id, data }))
@@ -170,22 +235,31 @@ function App() {
         if (!controller.signal.aborted) setError(errorMessage(cause));
       });
     return () => controller.abort();
-  }, [id]);
+  }, [id, library]);
   const graph = overview?.id === id ? overview?.data : undefined;
   const busy = importing || Boolean(job?.status);
   return (
     <>
-      <header>
-        <strong>RepoMind</strong>
-        {current && (
+      <a className="skip-link" href="#content">
+        Skip to content
+      </a>
+      <header className="app-header">
+        <strong className="wordmark">
+          <span aria-hidden="true">⌘</span> RepoMind
+        </strong>
+        <button
+          className="library-button"
+          aria-pressed={library || !current}
+          onClick={() => setLibrary(true)}
+        >
+          Repositories
+        </button>
+        {current && !library && (
           <select
             id="scans"
             aria-label="Snapshots"
             value={current.id}
-            onChange={(event) => {
-              setError("");
-              setSelected(Number(event.target.value));
-            }}
+            onChange={(event) => openSnapshot(Number(event.target.value))}
           >
             {state?.scans.map((scan) => (
               <option key={scan.id} value={scan.id}>
@@ -194,22 +268,21 @@ function App() {
             ))}
           </select>
         )}
-        <span id="mode">
-          {graph && (graph.model ? "Hybrid search" : "Local search")}
-        </span>
-        <button disabled={busy} onClick={importFolder}>
-          Import folder
-        </button>
-        <button disabled={busy} onClick={importGitHub}>
-          GitHub
-        </button>
-        <button
-          className="primary"
-          disabled={busy}
-          onClick={() => zip.current?.click()}
+        <div
+          className="import-actions"
+          role="group"
+          aria-label="Import a repository"
         >
-          Import ZIP
-        </button>
+          <button className="primary" disabled={busy} onClick={importFolder}>
+            Import folder
+          </button>
+          <button disabled={busy} onClick={() => zip.current?.click()}>
+            Import ZIP
+          </button>
+          <button disabled={busy} onClick={importGitHub}>
+            GitHub
+          </button>
+        </div>
         <input
           ref={zip}
           hidden
@@ -223,14 +296,20 @@ function App() {
         />
       </header>
       <div id="notice" role="status">
-        {error || (importing ? "Starting index…" : job?.status || job?.error)}
+        {error ||
+          connectionError ||
+          (importing ? "Starting index…" : job?.status || job?.error)}
         {job?.status && (
           <button disabled={cancelling} onClick={() => void cancel()}>
             Cancel indexing
           </button>
         )}
       </div>
-      {current && state ? (
+      {!state && !connectionError ? (
+        <main className="library" id="content" tabIndex={-1}>
+          <p role="status">Loading repositories.</p>
+        </main>
+      ) : current && state && !library ? (
         graph ? (
           <Workspace
             key={current.id}
@@ -238,21 +317,40 @@ function App() {
             scans={state.scans}
             chat={state.chat}
             graph={graph}
+            startView={startView}
+            settings={
+              <RepositorySettings
+                scan={current}
+                theme={theme}
+                startView={startView}
+                watching={Boolean(
+                  current.root && state.watching?.includes(current.root),
+                )}
+                busy={busy}
+                onTheme={setTheme}
+                onStartView={setStartView}
+                onWatch={(enabled) => watch(current, enabled)}
+                onReindex={(full) =>
+                  void start("reindex", { id: current.id, full: String(full) })
+                }
+              />
+            }
             onError={setError}
             onDelete={() => void remove(current)}
           />
         ) : (
-          <p className="loading">Loading snapshot…</p>
+          <main className="library" id="content" tabIndex={-1}>
+            <p role="status">
+              {error ? "Unable to open snapshot." : "Loading snapshot."}
+            </p>
+          </main>
         )
       ) : (
-        <section id="empty">
-          <h1>Follow a change through your code.</h1>
-          <p>
-            Import a JavaScript or TypeScript project. Source stays on this
-            machine.
-          </p>
-          {state?.legacy && <p role="status">{state.legacy}</p>}
-        </section>
+        <RepositoryLibrary
+          scans={state?.scans ?? []}
+          legacy={state?.legacy}
+          onSelect={openSnapshot}
+        />
       )}
     </>
   );
@@ -263,6 +361,8 @@ function Workspace({
   scans,
   chat,
   graph,
+  startView,
+  settings,
   onError,
   onDelete,
 }: {
@@ -270,16 +370,19 @@ function Workspace({
   scans: Scan[];
   chat: string;
   graph: Overview;
+  startView: StartView;
+  settings: ReactNode;
   onError: (message: string) => void;
   onDelete: () => void;
 }) {
   const { id } = scan;
   const { nodes } = graph;
-  const [tab, setTab] = useState<Tab>("ask");
+  const [tab, setTab] = useState<Tab>(startView);
   const [focus, setFocus] = useState(
     nodes.find((node) => node.kind === "function")?.id ?? 0,
   );
   const [filter, setFilter] = useState("");
+  const [nodeFilter, setNodeFilter] = useState("all");
   const [query, setQuery] = useState("");
   const [answer, setAnswer] = useState<Answer>();
   const [answerStatus, setAnswerStatus] = useState("");
@@ -489,14 +592,20 @@ function Workspace({
     );
   }
 
-  const matching = nodes.filter((node) =>
-    `${node.name} ${node.path}`.toLowerCase().includes(filter.toLowerCase()),
+  const normalizedFilter = filter.toLowerCase();
+  const matching = nodes.filter(
+    (node) =>
+      (nodeFilter === "all" ||
+        (nodeFilter === "file") === (node.kind === "file")) &&
+      `${node.qualifiedName || node.name} ${node.path}`
+        .toLowerCase()
+        .includes(normalizedFilter),
   );
   const symbol = nodes[focus];
   return (
-    <main>
-      <aside>
-        <small>EXPLORER</small>
+    <main id="content" className="workspace" tabIndex={-1}>
+      <aside aria-label="File explorer">
+        <h2>File explorer</h2>
         <input
           id="filter"
           placeholder="Filter symbols or paths"
@@ -504,11 +613,27 @@ function Workspace({
           value={filter}
           onChange={(event) => setFilter(event.target.value)}
         />
+        <div
+          className="explorer-modes"
+          role="group"
+          aria-label="Explorer item types"
+        >
+          {(["all", "file", "symbol"] as const).map((mode) => (
+            <button
+              key={mode}
+              aria-pressed={mode === nodeFilter}
+              onClick={() => setNodeFilter(mode)}
+            >
+              {{ all: "All", file: "Files", symbol: "Symbols" }[mode]}
+            </button>
+          ))}
+        </div>
         <div id="tree">
           {matching.slice(0, 350).map((node) => (
             <button
               key={node.id}
               className={node.kind === "file" ? "file" : "sym"}
+              aria-current={node.id === focus || undefined}
               title={`${node.path}:${node.start}`}
               onClick={() => select(node.id)}
             >
@@ -518,13 +643,23 @@ function Workspace({
               {node.name}
             </button>
           ))}
+          {matching.length === 0 && <p>No matching files or symbols.</p>}
           {matching.length > 350 && <p>Filter to see more results.</p>}
         </div>
       </aside>
       <article>
-        <div id="stats">
-          {graph.files} files / {nodes.length - graph.files} symbols /{" "}
-          {graph.edges} relationships
+        <div className="workspace-title">
+          <h1>{scan.name}</h1>
+          <span id="stats">
+            {graph.files} files · {nodes.length - graph.files} symbols ·{" "}
+            {graph.edges} relationships
+          </span>
+          <span id="mode">
+            {graph.model ? "Hybrid search" : "Local search"}
+          </span>
+          <a className="reader-jump" href="#reader">
+            Jump to source
+          </a>
         </div>
         <nav aria-label="Snapshot views">
           {(Object.keys(tabs) as Tab[]).map((name) => (
@@ -538,6 +673,9 @@ function Workspace({
             </button>
           ))}
         </nav>
+        {tab === "overview" && (
+          <OverviewPanel scan={scan} graph={graph} onOpen={setTab} />
+        )}
         {tab === "ask" && (
           <section>
             <h2>Ask this snapshot</h2>
@@ -559,7 +697,15 @@ function Workspace({
             </form>
             <div id="answer" role="status">
               {answer
-                ? [answer.answer, answer.warning].filter(Boolean).join("\n")
+                ? [
+                    answer.answer ||
+                      (answer.results.length
+                        ? ""
+                        : "No matching source found."),
+                    answer.warning,
+                  ]
+                    .filter(Boolean)
+                    .join("\n")
                 : answerStatus}
             </div>
             {answer?.results.map((hit, index) => {
@@ -587,6 +733,19 @@ function Workspace({
           active={tab === "chat"}
           onEvidence={openEvidence}
         />
+        {tab === "graph" && (
+          <Suspense fallback={<p role="status">Loading graph.</p>}>
+            <GraphView
+              snapshot={id}
+              nodes={nodes}
+              focus={focus}
+              onSelect={(node) => {
+                setFocus(node);
+                void openSource(node);
+              }}
+            />
+          </Suspense>
+        )}
         {tab === "impact" && (
           <section>
             <h2>
@@ -787,6 +946,7 @@ function Workspace({
             )}
           </section>
         )}
+        {tab === "settings" && settings}
       </article>
       <Suspense
         fallback={
@@ -796,7 +956,7 @@ function Workspace({
           </section>
         }
       >
-        <Reader source={source} />
+        <Reader source={source} snapshot={id} onOpen={openSource} />
       </Suspense>
     </main>
   );

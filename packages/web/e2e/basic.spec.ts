@@ -89,6 +89,12 @@ test("indexes a folder, finds source and callers, and deletes the snapshot", asy
       "function bookingFee",
     );
     await expect(page.locator(".cm-content .hl").first()).toBeVisible();
+    await page.getByRole("button", { name: "Find references" }).click();
+    await expect(
+      page.getByRole("list", { name: "Source locations" }),
+    ).toContainText("pricing.ts:6:");
+    await page.getByRole("button", { name: "Go to definition" }).click();
+    await expect(page.locator("#filename")).toContainText(/pricing\.ts.*2.2/);
 
     await page.getByRole("button", { name: "Chat", exact: true }).click();
     await expect(
@@ -111,6 +117,39 @@ test("indexes a folder, finds source and callers, and deletes the snapshot", asy
       "return { seat: ticket.seat, amount: totalCost(ticket) };",
     );
 
+    await page.getByRole("button", { name: "Overview", exact: true }).click();
+    await expect(
+      page.getByRole("heading", { name: "Snapshot overview" }),
+    ).toBeVisible();
+    await page.getByRole("button", { name: "Open graph", exact: true }).click();
+    await expect(page.locator(".graph-canvas canvas").first()).toBeVisible();
+    for (const format of ["JSON", "SVG", "PNG"]) {
+      const download = page.waitForEvent("download", { timeout: 5000 });
+      await page
+        .getByRole("button", { name: "Export visible graph as " + format })
+        .click();
+      const item = await download;
+      expect(
+        item
+          .suggestedFilename()
+          .toLowerCase()
+          .endsWith("." + format.toLowerCase()),
+      ).toBe(true);
+      expect(await item.failure()).toBeNull();
+    }
+    await page.getByRole("button", { name: "Insights", exact: true }).click();
+    await expect(
+      page.getByRole("button", { name: "Export architecture Markdown" }),
+    ).toBeVisible();
+    await page.getByRole("button", { name: "Settings", exact: true }).click();
+    const theme = page.getByRole("combobox", { name: "Theme" });
+    await theme.selectOption("dark");
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(theme).toHaveValue("dark");
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(390);
+    await page.setViewportSize({ width: 1280, height: 800 });
     await page.getByRole("button", { name: "Index", exact: true }).click();
     await expect(
       page.getByRole("heading", { name: "Index diagnostics" }),

@@ -60,7 +60,7 @@ export async function index(
   const git = root ? metadata(root) : undefined;
   const revision = hash(
     JSON.stringify([
-      "v4",
+      "v5",
       root,
       git,
       [...files, ...files.configs].map(([p, s]) => [p, hash(s)]).sort(),

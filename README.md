@@ -1,6 +1,6 @@
 ﻿# RepoMind
 
-An interactive source explorer for local JavaScript, JSX, TypeScript and TSX repositories. Import the included Seatworks fixture to follow a price change from the original calculation to the checkout and receipt.
+RepoMind indexes JavaScript, JSX, TypeScript and TSX repositories locally so you can navigate source, search for evidence, trace dependencies and inspect the impact of changes.
 
 ## Quick start on Windows, Linux or macOS
 
@@ -14,17 +14,19 @@ npm start
 
 Open http://127.0.0.1:4317 and use the folder import with the absolute path to your repository. An optional .env file can be absent. The initial installation needs internet. The core explorer then operates locally. Ctrl+C stops the server.
 
-## Explore the Seatworks fixture
+## Explore a repository
 
-1. Import the repository folder at `test/fixtures/seatworks`, then search for `Where is bookingFee calculated?`. Click the first evidence card to read the fee formula in pricing.ts.
-2. Click bookingFee in the explorer and choose Affected callers with four hops. The fixture contains six downstream consumers by reverse traversal. The path starts at receipt, runs through createOrder, checkout and totalCost, and ends at bookingFee. Click an edge label in the path list to see its call site.
-3. Select receipt and trace to bookingFee. Use the numeric symbol ID from the current snapshot if names collide. Switch to Dependencies to explore outward. Files have their own import graph. Select a file heading to follow imports.
-4. Change 0.05 to 0.07 in test/fixtures/seatworks/pricing.ts on disk, then import the same folder again. In Changes choose your earlier snapshot. Click a modified symbol to inspect callers. Revert the fixture when done.
-5. Under Index check unresolved counts and file skip warnings. Export the graph for analysis or delete a snapshot. Exports include the snapshot-local numeric `id` alongside each symbol's `stableId` and `qualifiedName`.
+- Open a file or symbol in the explorer. Place the caret inside an identifier and choose **Go to definition** or **Find references**. The source reader also supports F12 and Shift+F12.
+- In **Graph**, select nodes to expand relationships, filter by node or edge type, or export the visible graph as JSON, SVG or PNG.
+- Use **Dependencies** to find affected callers or follow outgoing relationships. Select an edge to see its evidence line and confidence. In **Changes**, compare snapshots or analyze changes in a local Git checkout.
+- Open **Insights** for dependency cycles, entry points, architecture flows and a Markdown export. **Index** lists skips and diagnostics and offers full graph JSON export and snapshot deletion.
+- Open **Settings** to choose a light, dark or system theme. For an imported folder, you can enable watch mode or request an incremental or full re-index.
+
+To try the explorer on the included Seatworks fixture, import the absolute path to `test/fixtures/seatworks`, search for `bookingFee`, and inspect its affected callers.
 
 ## Bring your own code
 
-- GitHub downloads a public default branch from codeload.github.com. Enter owner/repo. For private code import a local checkout using its folder path or the CLI. No GitHub credentials required.
+- Enter `owner/repo` to download a default branch archive from GitHub. Public imports can use codeload.github.com. For private code, import a local checkout or set `GITHUB_TOKEN` in the server process environment for authenticated GitHub downloads.
 - Import ZIP reads supported files in memory and strips one enclosing directory when all entries share it. Use the same ZIP filename for related scans to keep them under the same project label. Avoid bundling dependencies.
 - CLI and browser share the same data directory when launched from this folder. Reload after CLI imports. Use the ID printed during indexing instead of 1 where appropriate.
 
@@ -47,7 +49,7 @@ ollama pull qwen2.5-coder:7b
 
 Copy .env.example to .env and uncomment EMBED_MODEL and CHAT_MODEL. Restart the server and reimport the project to create an embedded snapshot. Both options work individually. If a model fails during indexing, install it or disable EMBED_MODEL, restart and try again. Previously indexed data remains available. On re-index, RepoMind checks the embedding model digest when deciding whether to reuse cached embeddings.
 
-Without models the answer panel displays ranked matches and resolved connections. With CHAT_MODEL it requests an explanation from localhost and checks citation numbers against retrieved evidence. Verify factual support by clicking the evidence. A valid number alone cannot establish correctness.
+Without models, search and chat can show indexed evidence. With `CHAT_MODEL`, chat streams answers and opens citations at their source lines. Set `OLLAMA_URL` to choose a local chat endpoint and `NUM_CTX` to configure the context size.
 
 ## Operating limits
 
@@ -55,6 +57,6 @@ RepoMind checks for SQLite FTS5 at startup. Indexing jobs report progress and su
 
 Designed for one local user. Source and vectors are stored unencrypted in .repomind/local.db. Only index projects you may read and retain. Discovery applies nested `.gitignore` rules and `.repomindignore`. It skips common dependency and output directories and reports reasons for skipped source, including oversized, binary, generated and syntactically invalid files. Exported graphs include names, paths and digests. The app has no multiuser access control. Keep it on loopback. Importing does not install or execute project code.
 
-The archive limit is 32 MiB and 30,000 entries. Supported source is limited to 12 MiB, 2,500 files and 512 KiB per file. Large generated modules can exhaust memory sooner. Source views show a window around the selection. Search inputs are capped at 1,000 characters. The explorer lists up to 350 filtered entries. The graph shows 30 neighbors, the path list 150 results and Changes 500 rows. Trace searches up to 12 directed hops.
+The archive limit is 32 MiB and 30,000 entries. Supported source is limited to 12 MiB, 2,500 files and 512 KiB per file. Source views show a window around the selection. Search inputs are capped at 1,000 characters. The explorer lists up to 350 filtered entries. The interactive graph displays up to 80 nodes and 180 edges. Trace searches up to 12 directed hops.
 
-Read docs/DESIGN.md for decisions, API and limitations. See docs/RESEARCH.md for the public projects reviewed.
+See [the design and local API](docs/DESIGN.md), [phase progress and publication status](docs/PROGRESS.md), and [search evaluation](docs/EVALUATION.md).

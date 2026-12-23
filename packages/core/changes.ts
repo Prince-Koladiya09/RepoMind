@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import ts from "typescript";
 import { createTwoFilesPatch } from "diff";
-import { parse } from "./project.ts";
+import { languageService } from "./navigation.ts";
 import { adapter, analyze } from "./analyze.ts";
 import type { Files, Graph, SymbolNode } from "./types.ts";
 import { git, revision, diff } from "./git.ts";
@@ -24,19 +24,7 @@ export function rename(g: Source, id: number, name: string) {
   );
   if (scanner.scan() !== ts.SyntaxKind.Identifier)
     throw Error("Reserved identifier");
-  const { sources, host, options } = parse(g.files);
-  const service = ts.createLanguageService({
-    ...host,
-    writeFile: undefined,
-    useCaseSensitiveFileNames: () => true,
-    getCompilationSettings: () => options,
-    getScriptFileNames: () => [...sources.keys()],
-    getScriptVersion: () => "1",
-    getScriptSnapshot: (p) =>
-      sources.has(p)
-        ? ts.ScriptSnapshot.fromString(sources.get(p)!.text)
-        : undefined,
-  });
+  const { sources, service } = languageService(g.files);
   const file = "/" + item.path;
   const src = sources.get(file)!;
   let position = -1;
@@ -53,7 +41,10 @@ export function rename(g: Source, id: number, name: string) {
     ts.forEachChild(n, visit);
   }
   visit(src);
-  if (position < 0) throw Error("Cannot identify declaration");
+  if (position < 0) {
+    service.dispose();
+    throw Error("Cannot identify declaration");
+  }
   const locations =
     service.findRenameLocations(file, position, false, false, true) ?? [];
   service.dispose();

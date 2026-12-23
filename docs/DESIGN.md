@@ -62,6 +62,14 @@ SQLite stores exchanges across snapshots for each repository. The conversation e
 
 `CHAT_MODEL` selects the chat model. `OLLAMA_URL` controls the chat endpoint and accepts local HTTP origins, with a default of `http://127.0.0.1:11434`. `NUM_CTX` defaults to 8192, accepts integer values from 2048 to 131072, and is sent as Ollama's `num_ctx` option. The assistant budgets serialized prompt bytes and reserves room for generation. Tool calls require a context of at least 4096. The embedding client uses its own default loopback endpoint.
 
+## Web interface
+
+The repository selector opens a stored snapshot. Its overview includes source, symbol and relationship counts. Settings stores the browser's light, dark or system theme preference and exposes watch, incremental re-index and full re-index controls for local folders. Watch registration lives in the server process.
+
+The CodeMirror reader requests definitions and references at the caret using one-based coordinates from the full source file. The server runs the TypeScript language service over the indexed snapshot. A single definition opens at its source line. Multiple definitions and references appear as selectable file and line locations. The reader accepts F12 for definition and Shift+F12 for references.
+
+The graph starts from the selected symbol. Expanding nodes and filtering node or edge types changes the displayed subgraph. It displays up to 80 nodes and 180 edges, supports pointer and keyboard pan and zoom, and exports the visible graph as JSON, SVG or PNG. The Index tab separately exports the full snapshot graph as JSON.
+
 ## Local API
 
 Send X-RepoMind: 1 on each request. Query the server from the local UI origin. GET /state returns the current job and saved scans. POST /folder?root=... accepts an absolute local folder path. POST /github?repo=owner/repo accepts a GitHub repository name, and POST /upload?name=project.zip accepts raw ZIP bytes. Import requests start asynchronous work. Poll /state for progress and completion. POST /cancel cancels indexing work.
@@ -72,6 +80,7 @@ The following GET routes take id as the snapshot parameter.
 | --- | --- |
 | /overview | none |
 | /source | node |
+| /navigate | node, line and column (one-based coordinates in the full indexed file) |
 | /ask | q, returns indexed evidence |
 | /conversation | none, returns the latest 30 stored exchanges |
 | /impact | node, dir=in or out, depth=1..6 |

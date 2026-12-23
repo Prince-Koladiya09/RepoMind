@@ -1,4 +1,5 @@
 import { insights } from "../core/insights.ts";
+import { navigate } from "../core/navigation.ts";
 import { changes, rename } from "../core/changes.ts";
 import { Readable } from "node:stream";
 import { respond } from "../core/chat.ts";
@@ -76,6 +77,7 @@ const routes = {
   chat: { id, q: string },
   conversation: { id },
   source: { id, node: integer },
+  navigate: { id, node: integer, line: id, column: id },
   impact: {
     id,
     node: integer,
@@ -85,6 +87,8 @@ const routes = {
   trace: { id, node: integer, target: integer },
 };
 interface Query {
+  line: number;
+  column: number;
   head: string;
   full: boolean;
   enabled: boolean;
@@ -134,7 +138,13 @@ for (const [key, properties] of Object.entries(routes)) {
         req.query;
       switch (key) {
         case "state":
-          return { job: state(), scans: list(), chat: settings.chat, legacy };
+          return {
+            job: state(),
+            scans: list(),
+            chat: settings.chat,
+            legacy,
+            watching: [...watchers.keys()],
+          };
         case "cancel":
           return cancel();
         case "folder":
@@ -148,10 +158,16 @@ for (const [key, properties] of Object.entries(routes)) {
         case "upload":
           if (!Buffer.isBuffer(req.body)) throw Error("Upload a ZIP file");
           return enqueue({ name: name || "Project", data: req.body });
-        case "delete":
+        case "delete": {
+          const path = list().find((s) => s.id === id)?.root;
           remove(id);
+          if (path && !list().some((s) => s.root === path)) {
+            watchers.get(path)?.();
+            watchers.delete(path);
+          }
           cached = undefined;
           return { ok: true };
+        }
       }
       if (["changes", "history", "gitdiff", "watch", "reindex"].includes(key)) {
         const scan = list().find((s) => s.id === id);
@@ -183,6 +199,8 @@ for (const [key, properties] of Object.entries(routes)) {
       switch (key) {
         case "rename":
           return rename(g, node, name);
+        case "navigate":
+          return navigate(g, node, req.query.line, req.query.column);
         case "insights":
           return insights(g);
         case "overview":
