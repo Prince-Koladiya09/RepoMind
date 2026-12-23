@@ -2,3 +2,7 @@ node_modules/
 .repomind/
 .env
 *.log
+
+dist/
+playwright-report/
+test-results/

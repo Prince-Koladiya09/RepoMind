@@ -1,0 +1,11 @@
+{
+  "name": "@repomind/server",
+  "private": true,
+  "type": "module",
+  "version": "2.0.0",
+  "dependencies": {
+    "@repomind/core": "2.0.0",
+    "@fastify/static": "11.0.0",
+    "fastify": "5.12.10"
+  }
+}

@@ -1,4 +1,4 @@
-* {
+﻿* {
   box-sizing: border-box;
 }
 [hidden],
@@ -245,24 +245,9 @@ pre,
   color: #6b66a0;
 }
 #code {
-  position: relative;
-  overflow: auto;
+  flex: 1;
+  min-height: 0;
   font: 13px/1.85 monospace;
-  tab-size: 2;
-  white-space: pre;
-}
-#code div {
-  min-width: 100%;
-  width: max-content;
-  padding-right: 20px;
-}
-#code span {
-  display: inline-block;
-  color: #91a1be;
-  width: 58px;
-  text-align: right;
-  padding-right: 14px;
-  user-select: none;
 }
 .hl {
   background: #293a56;
@@ -306,15 +291,9 @@ pre,
   }
 }
 .map {
-  overflow: auto;
-  max-height: 310px;
+  position: relative;
+  height: 280px;
   border: var(--border);
   border-radius: 12px;
   background: #fafbff;
-}
-.map g {
-  cursor: pointer;
-}
-.map g:hover rect {
-  stroke: #5042cc;
 }

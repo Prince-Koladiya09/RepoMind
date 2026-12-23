@@ -1,12 +1,13 @@
+import { adapter } from "./analyze.ts";
 import fs from "node:fs/promises";
 import path from "node:path";
 import yauzl from "yauzl";
 export function collect() {
-  const files = new Map();
+  const files = new Map<string, string>();
   let bytes = 0;
   return {
     files,
-    add(name, data) {
+    add(name: string, data: Buffer) {
       if (
         !name ||
         name.length > 512 ||
@@ -25,13 +26,13 @@ export function collect() {
 }
 const skip =
   /(^|\/)(\.|node_modules\/|dist\/|vendor\/|build\/|coverage\/|out\/|target\/|__generated__\/)/;
-const accept = (p) =>
+const accept = (p: string) =>
   !skip.test(p) &&
   !/\.(min|generated|d)\.[jt]sx?$/i.test(p) &&
-  /\.[jt]sx?$/i.test(p);
-export async function folder(root) {
+  adapter.discover(p);
+export async function folder(root: string) {
   const c = collect();
-  async function visit(dir) {
+  async function visit(dir: string) {
     for (const item of await fs.readdir(path.join(root, dir), {
       withFileTypes: true,
     })) {
@@ -48,15 +49,15 @@ export async function folder(root) {
   await visit("");
   return c.files;
 }
-export function archive(buffer) {
-  return new Promise((resolve, reject) =>
+export function archive(buffer: Buffer) {
+  return new Promise<Map<string, string>>((resolve, reject) =>
     yauzl.fromBuffer(
       buffer,
       { lazyEntries: true, strictFileNames: true },
       (error, zip) => {
         if (error) return reject(error);
         const c = collect();
-        function fail(err) {
+        function fail(err: unknown) {
           zip.close();
           reject(err);
         }
@@ -65,13 +66,13 @@ export function archive(buffer) {
         zip
           .on("error", fail)
           .on("end", () => resolve(c.files))
-          .on("entry", (entry) => {
+          .on("entry", (entry: yauzl.Entry) => {
             if (!accept(entry.fileName)) return zip.readEntry();
             if (entry.uncompressedSize > 524288 || entry.isEncrypted())
               return fail(Error("Large or encrypted source entry"));
             zip.openReadStream(entry, (err, stream) => {
               if (err) return fail(err);
-              const chunks = [];
+              const chunks: Buffer[] = [];
               let size = 0;
               stream
                 .on("error", fail)

@@ -1,0 +1,162 @@
+import Fastify, { LogController } from "fastify";
+import assets from "@fastify/static";
+import { basename, resolve } from "node:path";
+import { settings } from "../core/config.ts";
+import { legacy, list, load, remove } from "../core/store.ts";
+import { compare } from "../core/compare.ts";
+import { ask, walk, adjacency } from "../core/engine.ts";
+import { recover, state, enqueue, cancel } from "./jobs.ts";
+const { port } = settings;
+const hosts = ["127.0.0.1:" + port, "localhost:" + port];
+const app = Fastify({
+  logger: true,
+  logController: new LogController({ disableRequestLogging: true }),
+  bodyLimit: 32 * 1024 ** 2,
+});
+if (legacy) app.log.warn(legacy);
+app.addHook("onRequest", async (req, reply) => {
+  reply
+    .header("Cache-Control", "no-store")
+    .header(
+      "Content-Security-Policy",
+      "default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'",
+    );
+  if (
+    !hosts.includes(req.headers.host || "") ||
+    (req.headers.origin &&
+      !hosts.some((h) => req.headers.origin === "http://" + h))
+  )
+    return reply.code(403).send({ error: "Local access only" });
+});
+app.setErrorHandler((err, req, reply) => {
+  const error = err instanceof Error ? err.message : "Request failed";
+  req.log.warn({ route: req.routeOptions.url, error }, "Request failed");
+  reply.code(400).send({ error });
+});
+await app.register(assets, { root: resolve("packages/web/dist") });
+app.addContentTypeParser(
+  [
+    "application/zip",
+    "application/x-zip-compressed",
+    "application/octet-stream",
+  ],
+  { parseAs: "buffer" },
+  (_req, data, done) => done(null, data),
+);
+const integer = { type: "integer", minimum: 0 };
+const id = { ...integer, minimum: 1 };
+const string = { type: "string", minLength: 1, maxLength: 1000 };
+const routes = {
+  state: {},
+  folder: { root: string },
+  github: {
+    repo: { ...string, pattern: "^[a-zA-Z0-9-]{1,39}/[a-zA-Z0-9_.-]{1,100}$" },
+  },
+  upload: { name: string },
+  cancel: {},
+  delete: { id },
+  overview: { id },
+  graph: { id },
+  compare: { id, base: id },
+  ask: { id, q: string },
+  source: { id, node: integer },
+  impact: {
+    id,
+    node: integer,
+    dir: { enum: ["in", "out"] },
+    depth: { ...id, maximum: 6 },
+  },
+  trace: { id, node: integer, target: integer },
+};
+interface Query {
+  id: number;
+  root: string;
+  name: string;
+  repo: string;
+  node: number;
+  base: number;
+  q: string;
+  dir: string;
+  depth: number;
+  target: number;
+}
+let cached: ReturnType<typeof load> | undefined, active: number;
+for (const [key, properties] of Object.entries(routes)) {
+  app.route<{ Querystring: Query }>({
+    method: ["folder", "github", "upload", "delete", "cancel"].includes(key)
+      ? "POST"
+      : "GET",
+    url: "/" + key,
+    schema: {
+      headers: {
+        type: "object",
+        required: ["x-repomind"],
+        properties: { "x-repomind": { const: "1" } },
+      },
+      querystring: {
+        type: "object",
+        properties,
+        required: Object.keys(properties).filter(
+          (k) => !["depth", "dir", "name"].includes(k),
+        ),
+      },
+    },
+    async handler(req) {
+      const { id, root, repo, name, node, base, q, dir, depth, target } =
+        req.query;
+      switch (key) {
+        case "state":
+          return { job: state(), scans: list(), chat: settings.chat, legacy };
+        case "cancel":
+          return cancel();
+        case "folder":
+          return enqueue({
+            root: resolve(root),
+            name: basename(resolve(root)) || root,
+          });
+        case "github":
+          if (/\/\.{1,2}$/.test(repo)) throw Error("Enter owner/repository");
+          return enqueue({ repo, name: repo });
+        case "upload":
+          if (!Buffer.isBuffer(req.body)) throw Error("Upload a ZIP file");
+          return enqueue({ name: name || "Project", data: req.body });
+        case "delete":
+          remove(id);
+          cached = undefined;
+          return { ok: true };
+      }
+      if (!cached || active !== id) {
+        cached = load(id);
+        cached.links = adjacency(cached);
+        active = id;
+      }
+      const g = cached;
+      const { nodes, edges, warnings, calls, unresolved, model, files } = g;
+      switch (key) {
+        case "overview":
+          return {
+            nodes,
+            warnings,
+            calls,
+            unresolved,
+            model,
+            edges: edges.length,
+            files: files.size,
+          };
+        case "graph":
+          return { nodes, edges };
+        case "compare":
+          return compare(g, load(base));
+        case "ask":
+          return ask(g, q);
+      }
+      if (!nodes[node]) throw Error("Unknown symbol");
+      if (key === "source") return { text: files.get(nodes[node].path) };
+      if (key === "impact") return walk(g, node, dir, depth || 2);
+      if (!nodes[target]) throw Error("Unknown target");
+      return { path: walk(g, node, "out", 12, target) };
+    },
+  });
+}
+await app.listen({ host: "127.0.0.1", port });
+recover();

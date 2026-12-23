@@ -1,5 +1,10 @@
+import type { Files, Graph, Edge, Chunk, Snapshot, Progress } from "./types.ts";
+import { settings } from "./config.ts";
 const base = "http://127.0.0.1:11434/api/";
-export async function ollama(route, body) {
+export async function ollama(
+  route: string,
+  body: { model: string; [k: string]: unknown },
+) {
   const res = await fetch(base + route, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -8,13 +13,16 @@ export async function ollama(route, body) {
   });
   if (!res.ok)
     throw Error("Ollama returned " + res.status + " for " + body.model);
-  return res.json();
+  return (await res.json()) as {
+    embeddings: number[][];
+    message: { content: string };
+  };
 }
-export function chunksFor(graph, files) {
+export function chunksFor(graph: Graph, files: Files) {
   const chunks = [],
     lines = new Map([...files].map(([p, s]) => [p, s.split("\n")]));
   for (const n of graph.nodes) {
-    const src = lines.get(n.path);
+    const src = lines.get(n.path)!;
     for (let i = n.start; i <= n.end; i += 42) {
       const end = Math.min(i + 47, n.end);
       const code = src.slice(i - 1, end).join("\n");
@@ -30,8 +38,13 @@ export function chunksFor(graph, files) {
   }
   return chunks;
 }
-export async function embed(chunks, model, cache, progress) {
-  const vectors = [];
+export async function embed(
+  chunks: Chunk[],
+  model: string,
+  cache: Map<string, number[]>,
+  progress: Progress,
+) {
+  const vectors: number[][] = [];
   for (let i = 0; i < chunks.length; i += 16) {
     const batch = chunks.slice(i, i + 16);
     const missing = batch.filter((c) => !cache.has(c.text));
@@ -42,7 +55,7 @@ export async function embed(chunks, model, cache, progress) {
       });
       missing.forEach((c, j) => cache.set(c.text, embeddings[j]));
     }
-    vectors.push(...batch.map((c) => cache.get(c.text)));
+    vectors.push(...batch.map((c) => cache.get(c.text)!));
     progress("Embedding " + vectors.length + " / " + chunks.length);
   }
   return vectors;
@@ -52,7 +65,7 @@ const stop = new Set(
     " ",
   ),
 );
-function tokens(s) {
+export function tokens(s: string) {
   return (
     s
       .replace(/([a-z])([A-Z])/g, "$1 $2")
@@ -61,9 +74,9 @@ function tokens(s) {
       ?.filter((t) => !stop.has(t)) || []
   );
 }
-export function adjacency(g) {
-  const incoming = g.nodes.map(() => []),
-    outgoing = g.nodes.map(() => []);
+export function adjacency(g: Graph) {
+  const incoming: Edge[][] = g.nodes.map(() => []),
+    outgoing: Edge[][] = g.nodes.map(() => []);
   for (const e of g.edges) {
     incoming[e.to].push(e);
     outgoing[e.from].push(e);
@@ -71,9 +84,32 @@ export function adjacency(g) {
   return { incoming, outgoing };
 }
 // Breadth-first traversal retains the shortest explanation per reached symbol.
-export function walk(g, id, direction = "in", depth = 3, goal = null) {
+interface Path {
+  id: number;
+  via: Edge[];
+}
+export function walk(
+  g: Snapshot,
+  id: number,
+  direction?: string,
+  depth?: number,
+): Path[];
+export function walk(
+  g: Snapshot,
+  id: number,
+  direction: string,
+  depth: number,
+  goal: number,
+): Edge[] | null;
+export function walk(
+  g: Snapshot,
+  id: number,
+  direction = "in",
+  depth = 3,
+  goal: number | null = null,
+) {
   const { incoming, outgoing } = g.links ?? adjacency(g);
-  const queue = [{ id, via: [] }],
+  const queue: Path[] = [{ id, via: [] }],
     seen = new Set([id]);
   for (const cur of queue) {
     if (cur.id === goal) return cur.via;
@@ -87,60 +123,35 @@ export function walk(g, id, direction = "in", depth = 3, goal = null) {
   }
   return goal === null ? queue.slice(1) : null;
 }
-function prepare(g) {
-  const postings = new Map(),
-    lengths = [];
-  for (const [i, c] of g.chunks.entries()) {
-    const terms = tokens(c.text);
-    lengths.push(terms.length);
-    for (const t of terms) {
-      if (!postings.has(t)) postings.set(t, new Map());
-      const list = postings.get(t);
-      list.set(i, (list.get(i) || 0) + 1);
-    }
-  }
-  return {
-    postings,
-    lengths,
-    avg: lengths.reduce((a, b) => a + b, 0) / lengths.length || 1,
-  };
-}
-export async function search(g, q) {
-  const { postings, lengths, avg } = (g.index ??= prepare(g));
-  const N = g.chunks.length,
-    scores = new Float64Array(N);
-  for (const term of new Set(tokens(q))) {
-    const list = postings.get(term);
-    if (!list) continue;
-    const idf = Math.log(1 + (N - list.size + 0.5) / (list.size + 0.5));
-    for (const [i, f] of list)
-      scores[i] +=
-        (idf * 2.2 * f) / (f + 1.2 * (0.25 + (0.75 * lengths[i]) / avg));
-  }
-  const ranks = new Map();
-  function fuse(values) {
-    values
-      .map((s, i) => [s, i])
-      .filter(([s]) => s > 0)
-      .sort((a, b) => b[0] - a[0])
+export async function search(g: Snapshot, q: string) {
+  const ranks = new Map<number, number>();
+  function fuse(indices: number[]) {
+    indices
       .slice(0, 80)
-      .forEach(([, i], k) => ranks.set(i, (ranks.get(i) || 0) + 1 / (60 + k)));
+      .forEach((i, k) => ranks.set(i, (ranks.get(i) || 0) + 1 / (60 + k)));
   }
-  fuse([...scores]);
+  fuse(g.keyword(tokens(q)));
   let warning = "";
   if (g.model) {
     try {
       const {
         embeddings: [v],
       } = await ollama("embed", { model: g.model, input: [q] });
-      fuse(g.vectors.map((w) => w.reduce((a, b, i) => a + b * v[i], 0)));
+      fuse(
+        g.vectors
+          .map((w) => w.reduce((a, b, i) => a + b * v[i], 0))
+          .map((score, i) => ({ score, i }))
+          .filter((x) => x.score > 0)
+          .sort((a, b) => b.score - a.score)
+          .map((x) => x.i),
+      );
     } catch {
       warning = "Embedding model unavailable. Showing text results.";
     }
   }
   const words = new Set(q.toLowerCase().split(/[^\w$]+/));
   const ranked = [...ranks]
-    .map(([i, s]) => {
+    .map(([i, s]): [Chunk, number] => {
       const c = g.chunks[i],
         n = g.nodes[c.id];
       return [
@@ -151,10 +162,17 @@ export async function search(g, q) {
       ];
     })
     .sort((a, b) => b[1] - a[1]);
-  const results = [],
+  const results: (Chunk & { reason: string })[] = [],
     seen = new Set();
-  function push(c, reason) {
-    if (!c || seen.has(c.id)) return;
+  function push(c: Chunk | undefined, reason: string) {
+    if (!c) return;
+    if (seen.has(c.id)) {
+      // Keep the call site when keyword retrieval already found this neighbor.
+      const existing = results.find((item) => item.id === c.id);
+      if (existing?.reason === "search" && reason !== "search")
+        existing.reason = reason;
+      return;
+    }
     seen.add(c.id);
     results.push({ ...c, reason });
   }
@@ -186,9 +204,9 @@ export async function search(g, q) {
       );
     }
   }
-  return { results, warning };
+  return { results, warning, answer: "" };
 }
-export async function ask(g, q) {
+export async function ask(g: Snapshot, q: string) {
   const out = await search(g, q);
   if (!out.results.length)
     return { ...out, answer: "No matching evidence. Try an exact identifier." };
@@ -206,10 +224,10 @@ export async function ask(g, q) {
       .filter((c) => c.reason !== "search")
       .map((c) => c.reason + " [" + (out.results.indexOf(c) + 1) + "]")
       .join("\n");
-  if (process.env.CHAT_MODEL) {
+  if (settings.chat) {
     try {
       const { message } = await ollama("chat", {
-        model: process.env.CHAT_MODEL,
+        model: settings.chat,
         stream: false,
         options: { temperature: 0 },
         messages: [
