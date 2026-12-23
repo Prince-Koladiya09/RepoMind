@@ -33,7 +33,7 @@ export function transaction<T>(fn: () => T) {
 }
 transaction(() => {
   const version = Number(db.prepare("PRAGMA user_version").get()?.user_version);
-  if (version > 3)
+  if (version > 4)
     throw Error(
       "Database created by a newer RepoMind. Update RepoMind or choose a different DATA_DIR.",
     );
@@ -63,6 +63,23 @@ if (Number(db.prepare("PRAGMA user_version").get()?.user_version) < 3)
         "ALTER TABLE snapshots ADD COLUMN root TEXT; ALTER TABLE snapshots ADD COLUMN branch TEXT; ALTER TABLE snapshots ADD COLUMN sha TEXT; ALTER TABLE jobs ADD COLUMN full INTEGER DEFAULT 0; PRAGMA user_version=3",
       );
   });
+transaction(() => {
+  db.exec(
+    "CREATE TABLE IF NOT EXISTS conversations(id INTEGER PRIMARY KEY,snapshot INTEGER REFERENCES snapshots ON DELETE CASCADE,question TEXT,answer TEXT);PRAGMA user_version=4",
+  );
+});
+export function conversation(snapshot: number) {
+  return db
+    .prepare(
+      "SELECT question,answer,snapshot FROM conversations WHERE snapshot IN (SELECT id FROM snapshots WHERE repository=(SELECT repository FROM snapshots WHERE id=?)) ORDER BY id DESC LIMIT 30",
+    )
+    .all(snapshot)
+    .reverse() as unknown as {
+    question: string;
+    answer: string;
+    snapshot: number;
+  }[];
+}
 export const legacy = db
   .prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='scans'")
   .get()

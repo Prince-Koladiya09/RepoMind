@@ -14,11 +14,13 @@ import {
   type Answer,
   type Change,
   type Edge,
+  type Evidence,
   type ImpactPath,
   type Job,
   type Overview,
   type Scan,
 } from "./api.js";
+import Chat from "./Chat.js";
 import type { SourceSelection } from "./Reader.js";
 import "./style.css";
 
@@ -36,6 +38,7 @@ const scanLabel = (scan: Scan) =>
   `${scan.name} · ${scan.revision.slice(0, 8)} #${scan.id}`;
 const tabs = {
   ask: "Ask",
+  chat: "Chat",
   impact: "Dependencies",
   diff: "Changes",
   info: "Index",
@@ -341,6 +344,11 @@ function Workspace({
     [openSource],
   );
 
+  function openEvidence(hit: Evidence) {
+    setFocus(hit.id);
+    void openSource(hit.id, hit.start, hit.end);
+  }
+
   useEffect(() => {
     if (tab !== "impact" || !nodes[focus]) return;
     const request = new AbortController();
@@ -539,18 +547,13 @@ function Workspace({
               <input
                 required
                 aria-label="Search question"
-                placeholder="Search for a symbol or ask a question"
+                placeholder="Search for symbols or source"
                 maxLength={1000}
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
               />
               <button className="primary">Search</button>
             </form>
-            <p>
-              {chat
-                ? `Local answers · ${chat}`
-                : "Evidence mode · Select a match to read the source"}
-            </p>
             <div id="answer" role="status">
               {answer
                 ? [answer.answer, answer.warning].filter(Boolean).join("\n")
@@ -562,10 +565,7 @@ function Workspace({
                 <button
                   className="hit"
                   key={hit.id}
-                  onClick={() => {
-                    setFocus(hit.id);
-                    void openSource(hit.id, hit.start, hit.end);
-                  }}
+                  onClick={() => openEvidence(hit)}
                 >
                   [{index + 1}] {node.name}
                   <small>
@@ -577,6 +577,13 @@ function Workspace({
             })}
           </section>
         )}
+        <Chat
+          snapshot={id}
+          model={chat}
+          nodes={nodes}
+          active={tab === "chat"}
+          onEvidence={openEvidence}
+        />
         {tab === "impact" && (
           <section>
             <h2>

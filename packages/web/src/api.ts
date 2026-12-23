@@ -58,6 +58,12 @@ export interface Answer {
   results: Evidence[];
 }
 
+export interface ConversationTurn {
+  question: string;
+  answer: string;
+  snapshot: number;
+}
+
 export interface Change {
   id?: number;
   name: string;
@@ -65,11 +71,11 @@ export interface Change {
   state: string;
 }
 
-export async function api<T>(
+async function request(
   action: string,
   params: Record<string, string | number> = {},
   options: RequestInit = {},
-): Promise<T> {
+): Promise<Response> {
   const query = new URLSearchParams(
     Object.entries(params).map(([key, value]) => [key, String(value)]),
   );
@@ -81,7 +87,47 @@ export async function api<T>(
     const data: { error?: string } = await response.json();
     throw new Error(data.error || `Request failed (${response.status})`);
   }
-  return (await response.json()) as T;
+  return response;
+}
+
+export async function api<T>(
+  action: string,
+  params?: Record<string, string | number>,
+  options?: RequestInit,
+): Promise<T> {
+  return (await (await request(action, params, options)).json()) as T;
+}
+
+type ChatEvent = { delta: string } | { done: Answer } | { error: string };
+
+export async function streamChat(
+  id: number,
+  q: string,
+  onDelta: (delta: string) => void,
+  signal: AbortSignal,
+): Promise<Answer> {
+  const response = await request("chat", { id, q }, { method: "POST", signal });
+  if (!response.body) throw new Error("Chat returned no response.");
+  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+  let pending = "";
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      pending += value ?? "";
+      const lines = pending.split("\n");
+      pending = done ? "" : (lines.pop() ?? "");
+      for (const line of lines) {
+        if (!line.trim()) continue;
+        const event = JSON.parse(line) as ChatEvent;
+        if ("error" in event) throw new Error(event.error);
+        if ("done" in event) return event.done;
+        onDelta(event.delta);
+      }
+      if (done) throw new Error("Chat ended before the answer was complete.");
+    }
+  } finally {
+    await reader.cancel().catch(() => {});
+  }
 }
 
 export function errorMessage(error: unknown): string {

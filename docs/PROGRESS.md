@@ -128,10 +128,26 @@ Run `npm ci`, `npm run build`, and `npm start` from the repository root. Import 
 
 ## Phase 5 · AI assistant
 
-- [ ] Stream repository conversations and enforce configured Ollama context budgets.
-- [ ] Add bounded read-only tools, valid clickable citations and missing-evidence handling.
-- [ ] Test repository instructions as untrusted data and verify behavior with Ollama unavailable.
-- [ ] Pass phase checks and commit.
+- [x] Stream repository conversations and apply a configurable Ollama context budget.
+- [x] Add bounded read-only tools, clickable citations and missing-evidence handling.
+- [x] Test citation rejection, repository instructions as untrusted data, and evidence fallback without live Ollama.
+- [x] Pass phase checks.
+- [ ] Record the phase commit and verify its GitHub branch ref.
+
+### Verification on Windows
+
+| Command | Result |
+| --- | --- |
+| `npm test` | Passed all 30 tests, including mocked streaming, citation and prompt injection regressions. |
+| `npm run typecheck` | Passed. |
+| `npm run lint` | Passed. |
+| `npm run build` | Passed. |
+
+A live Ollama model was unavailable. Real-model streaming, tool calls, and citation quality remain unverified.
+
+### Try it on Windows
+
+Run `npm ci`, `npm run build`, and `npm start`. Open http://127.0.0.1:4317, import a local repository and try a code question. To enable generated answers, start Ollama, configure the installed model in `CHAT_MODEL` in `.env`, and restart RepoMind. The next phase covers change intelligence.
 
 ## Phase 6 · Change intelligence
 

@@ -203,12 +203,27 @@ h2 {
   overflow-wrap: anywhere;
 }
 #answer,
+.chat-answer,
 pre,
 #metadata {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   line-height: 1.65;
   margin: 18px 0;
+}
+.chat-turn {
+  overflow-wrap: anywhere;
+  border-bottom: var(--border);
+}
+.chat-turn h3 {
+  margin: 16px 0;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 600;
+}
+.citation {
+  padding: 0 3px;
+  color: var(--accent);
 }
 .hit {
   display: block;

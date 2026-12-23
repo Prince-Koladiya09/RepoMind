@@ -10,7 +10,7 @@ import { settings } from "./config.ts";
 import type { Input, Progress } from "./types.ts";
 async function digest(model: string) {
   if (!model) return "";
-  const response = await fetch("http://127.0.0.1:11434/api/tags", {
+  const response = await fetch(settings.endpoint + "tags", {
     signal: AbortSignal.timeout(10000),
   });
   const { models } = (await response.json()) as {

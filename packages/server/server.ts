@@ -1,3 +1,6 @@
+import { Readable } from "node:stream";
+import { respond } from "../core/chat.ts";
+import { db, conversation } from "../core/store.ts";
 import { history, diff, observe } from "../core/git.ts";
 const watchers = new Map<string, () => void>();
 import Fastify, { LogController } from "fastify";
@@ -65,6 +68,8 @@ const routes = {
   graph: { id },
   compare: { id, base: id },
   ask: { id, q: string },
+  chat: { id, q: string },
+  conversation: { id },
   source: { id, node: integer },
   impact: {
     id,
@@ -93,6 +98,7 @@ let cached: ReturnType<typeof load> | undefined, active: number;
 for (const [key, properties] of Object.entries(routes)) {
   app.route<{ Querystring: Query }>({
     method: [
+      "chat",
       "watch",
       "reindex",
       "folder",
@@ -118,7 +124,7 @@ for (const [key, properties] of Object.entries(routes)) {
         ),
       },
     },
-    async handler(req) {
+    async handler(req, reply) {
       const { id, root, repo, name, node, base, q, dir, depth, target } =
         req.query;
       switch (key) {
@@ -182,6 +188,24 @@ for (const [key, properties] of Object.entries(routes)) {
           return { nodes, edges };
         case "compare":
           return compare(g, load(base));
+        case "conversation":
+          return conversation(id);
+        case "chat": {
+          const stream = new Readable({ read() {} });
+          const write = (data: unknown) => {
+            if (!stream.destroyed) stream.push(JSON.stringify(data) + "\n");
+          };
+          void respond(g, q, conversation(id), (delta) => write({ delta }))
+            .then((done) => {
+              db.prepare(
+                "INSERT INTO conversations(snapshot,question,answer) VALUES(?,?,?)",
+              ).run(id, q, done.answer);
+              write({ done });
+            })
+            .catch(() => write({ error: "Unable to complete chat" }))
+            .finally(() => stream.push(null));
+          return reply.type("application/x-ndjson").send(stream);
+        }
         case "ask":
           return ask(g, q);
       }

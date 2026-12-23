@@ -1,7 +1,8 @@
 import { resolve, basename } from "node:path";
 import { index } from "../core/indexer.ts";
 import { list, load } from "../core/store.ts";
-import { walk, ask } from "../core/engine.ts";
+import { respond } from "../core/chat.ts";
+import { walk } from "../core/engine.ts";
 async function main() {
   const [cmd, value, ...args] = process.argv.slice(2);
   if (cmd === "index") {
@@ -14,7 +15,9 @@ async function main() {
   else if (["ask", "impact", "export"].includes(cmd)) {
     const g = load(Number(value));
     if (cmd === "ask")
-      console.log(JSON.stringify(await ask(g, args.join(" ")), null, 2));
+      console.log(
+        JSON.stringify(await respond(g, args.join(" "), [], () => {}), null, 2),
+      );
     if (cmd === "export")
       console.log(JSON.stringify({ nodes: g.nodes, edges: g.edges }));
     if (cmd === "impact") {

@@ -38,6 +38,14 @@ Ollama embedding requests batch up to 16 chunks and use the `search_document:` a
 
 The [search evaluation](EVALUATION.md) reports results and misses for BM25, vector, hybrid and hybrid plus graph across 50 questions. Its offline vector baseline uses cosine similarity over sparse token frequencies. Live Ollama retrieval remains unverified.
 
+## AI assistant
+
+The assistant streams complete answer lines over a newline-delimited JSON response. It accepts citation numbers only when they refer to evidence actually sent in the current prompt. The web client can open those citations at the indexed file and line span. When evidence is missing, the assistant reports “Not found in the code.” If Ollama is disabled or unavailable, the web client can still display indexed evidence.
+
+SQLite stores exchanges across snapshots for each repository. The conversation endpoint returns the latest 30 in chronological order. The prompt can include the last three exchanges when they fit. Source, tool results and history are treated as untrusted prompt data. The assistant allows up to three read-only tool calls before a final model request. Tools are search, read file, callers, callees and trace.
+
+`CHAT_MODEL` selects the chat model. `OLLAMA_URL` controls the chat endpoint and accepts local HTTP origins, with a default of `http://127.0.0.1:11434`. `NUM_CTX` defaults to 8192, accepts integer values from 2048 to 131072, and is sent as Ollama's `num_ctx` option. The assistant budgets serialized prompt bytes and reserves room for generation. Tool calls require a context of at least 4096. The embedding client uses its own default loopback endpoint.
+
 ## Local API
 
 Send X-RepoMind: 1 on each request. Query the server from the local UI origin. GET /state returns the current job and saved scans. POST /folder?root=... accepts an absolute local folder path. POST /github?repo=owner/repo accepts a GitHub repository name, and POST /upload?name=project.zip accepts raw ZIP bytes. Import requests start asynchronous work. Poll /state for progress and completion. POST /cancel cancels indexing work.
@@ -48,7 +56,8 @@ The following GET routes take id as the snapshot parameter.
 | --- | --- |
 | /overview | none |
 | /source | node |
-| /ask | q |
+| /ask | q, returns indexed evidence |
+| /conversation | none, returns the latest 30 stored exchanges |
 | /impact | node, dir=in or out, depth=1..6 |
 | /trace | node, target |
 | /compare | base snapshot ID |
@@ -57,3 +66,5 @@ The following GET routes take id as the snapshot parameter.
 | /gitdiff | base and head refs, or base=working or base=staged with head=HEAD |
 
 POST /delete?id=... removes an indexed snapshot. POST /reindex?id=...&full=false queues a local re-index. Set full=true to clear the analysis cache before indexing. POST /watch?id=...&enabled=true enables the local watcher, and enabled=false stops it.
+
+POST /chat?id=...&q=... streams `application/x-ndjson`. Each line has a `delta` string, a final `done` result with evidence and any warning, or an `error` message if the chat fails.

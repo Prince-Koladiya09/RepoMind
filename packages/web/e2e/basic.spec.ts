@@ -90,6 +90,11 @@ test("indexes a folder, finds source and callers, and deletes the snapshot", asy
     );
     await expect(page.locator(".cm-content .hl").first()).toBeVisible();
 
+    await page.getByRole("button", { name: "Chat", exact: true }).click();
+    await expect(
+      page.getByText("Chat is disabled.", { exact: false }),
+    ).toBeVisible();
+
     await page
       .getByRole("button", { name: "Dependencies", exact: true })
       .click();
