@@ -1,0 +1,4 @@
+node_modules/
+.repomind/
+.env
+*.log

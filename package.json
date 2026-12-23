@@ -1,0 +1,21 @@
+{
+  "name": "repomind-local",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24.12"
+  },
+  "scripts": {
+    "start": "node --env-file-if-exists=.env src/server.js",
+    "cli": "node --env-file-if-exists=.env src/cli.js",
+    "format": "prettier --write src public demo package.json"
+  },
+  "dependencies": {
+    "typescript": "5.9.3",
+    "yauzl": "^3.3.0"
+  },
+  "devDependencies": {
+    "prettier": "3.6.2"
+  }
+}
