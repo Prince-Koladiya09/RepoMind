@@ -9,6 +9,8 @@ import type { Snapshot, Chunk } from "./types.ts";
 
 mkdirSync(settings.dir, { recursive: true });
 export const db = new DatabaseSync(resolve(settings.dir, "local.db"));
+// FTS deletes can spill temporary data to an unwritable Windows temp folder.
+db.exec("PRAGMA temp_store=MEMORY");
 db.exec(
   "PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON",
 );

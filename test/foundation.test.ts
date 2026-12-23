@@ -128,11 +128,19 @@ describe("local snapshots", () => {
     expect(list()[0].name).toBe("recovered");
   }, 20000);
   it("deletes only the selected snapshot and its search index", () => {
+    // Force a multi-page FTS deletion even when the fixture is small.
+    db.prepare(
+      "WITH RECURSIVE seq(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM seq WHERE i<1000) INSERT INTO keywords SELECT printf('%0500d',i),?,i FROM seq",
+    ).run(id);
+    const survivor = list().find((scan) => scan.id !== id)!;
     remove(id);
     expect(() => load(id)).toThrow("missing");
     expect(
       db.prepare("SELECT count(*) n FROM keywords WHERE snapshot=?").get(id)?.n,
     ).toBe(0);
     expect(list()).toHaveLength(1);
+    expect(load(survivor.id).keyword(["booking"])).not.toHaveLength(0);
+    // A writable system temp directory is not guaranteed on Windows.
+    expect(db.prepare("PRAGMA temp_store").get()?.temp_store).toBe(2);
   });
 });
